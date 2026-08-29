@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { AuthedRequest, canRecordBusiness, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canRecordBusiness, requireAuth, requireSubscription, requireEnterpriseTier } from "../middleware/auth";
 import {
   pgApplyStockMovement,
   pgCreateInventoryItem,
@@ -75,6 +75,7 @@ router.get(
   "/items",
   requireAuth,
   requireSubscription,
+  requireEnterpriseTier,
   canRecordBusiness,
   async (req, res, next) => {
     try {
@@ -98,6 +99,7 @@ router.get(
   "/items/low-stock",
   requireAuth,
   requireSubscription,
+  requireEnterpriseTier,
   canRecordBusiness,
   async (req, res, next) => {
     try {
@@ -115,6 +117,7 @@ router.post(
   "/items",
   requireAuth,
   requireSubscription,
+  requireEnterpriseTier,
   canRecordBusiness,
   async (req, res, next) => {
     try {
@@ -134,6 +137,7 @@ router.get(
   "/items/:id",
   requireAuth,
   requireSubscription,
+  requireEnterpriseTier,
   canRecordBusiness,
   async (req, res, next) => {
     try {
@@ -151,6 +155,7 @@ router.patch(
   "/items/:id",
   requireAuth,
   requireSubscription,
+  requireEnterpriseTier,
   canRecordBusiness,
   async (req, res, next) => {
     try {
@@ -170,6 +175,7 @@ router.delete(
   "/items/:id",
   requireAuth,
   requireSubscription,
+  requireEnterpriseTier,
   canRecordBusiness,
   async (req, res, next) => {
     try {
@@ -189,6 +195,7 @@ router.post(
   "/receive",
   requireAuth,
   requireSubscription,
+  requireEnterpriseTier,
   canRecordBusiness,
   async (req, res, next) => {
     try {
@@ -222,6 +229,7 @@ router.post(
   "/movements",
   requireAuth,
   requireSubscription,
+  requireEnterpriseTier,
   canRecordBusiness,
   async (req, res, next) => {
     try {
@@ -241,6 +249,7 @@ router.get(
   "/movements",
   requireAuth,
   requireSubscription,
+  requireEnterpriseTier,
   canRecordBusiness,
   async (req, res, next) => {
     try {

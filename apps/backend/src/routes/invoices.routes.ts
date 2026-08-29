@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { AuthedRequest, canManageBusinessRecords, canViewBusiness, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canManageBusinessRecords, canViewBusiness, requireAuth, requireSubscription, requireEnterpriseTier } from "../middleware/auth";
 import { AppError } from "../lib/errors";
 import {
   pgBranchComparison,
@@ -36,7 +36,7 @@ const invoiceSchema = z.object({
 });
 
 // GET /api/business/invoices?status=&limit=
-router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
+router.get("/", requireAuth, requireSubscription, requireEnterpriseTier, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const status = typeof req.query.status === "string" ? req.query.status : undefined;
@@ -49,7 +49,7 @@ router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, r
 });
 
 // POST /api/business/invoices
-router.post("/", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.post("/", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = invoiceSchema.safeParse(req.body);
@@ -62,7 +62,7 @@ router.post("/", requireAuth, requireSubscription, canManageBusinessRecords, asy
 });
 
 // POST /api/business/invoices/from-sale/:saleId
-router.post("/from-sale/:saleId", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.post("/from-sale/:saleId", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const invoice = await pgCreateInvoiceFromSale(userId, req.params.saleId);
@@ -73,7 +73,7 @@ router.post("/from-sale/:saleId", requireAuth, requireSubscription, canManageBus
 });
 
 // GET /api/business/invoices/branches  (branch comparison report)
-router.get("/branches", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
+router.get("/branches", requireAuth, requireSubscription, requireEnterpriseTier, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const rows = await pgBranchComparison(userId);
@@ -84,7 +84,7 @@ router.get("/branches", requireAuth, requireSubscription, canViewBusiness, async
 });
 
 // GET /api/business/invoices/:id
-router.get("/:id", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
+router.get("/:id", requireAuth, requireSubscription, requireEnterpriseTier, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const invoice = await pgGetInvoice(userId, req.params.id);
@@ -95,7 +95,7 @@ router.get("/:id", requireAuth, requireSubscription, canViewBusiness, async (req
 });
 
 // GET /api/business/invoices/:id/print  (printable HTML invoice)
-router.get("/:id/print", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
+router.get("/:id/print", requireAuth, requireSubscription, requireEnterpriseTier, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const invoice = await pgGetInvoice(userId, req.params.id);
@@ -142,7 +142,7 @@ router.get("/:id/print", requireAuth, requireSubscription, canViewBusiness, asyn
 });
 
 // PATCH /api/business/invoices/:id  (mark paid/partial, edit)
-router.patch("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.patch("/:id", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = invoiceSchema.partial().safeParse(req.body);
@@ -155,7 +155,7 @@ router.patch("/:id", requireAuth, requireSubscription, canManageBusinessRecords,
 });
 
 // DELETE /api/business/invoices/:id
-router.delete("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.delete("/:id", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     await pgDeleteInvoice(userId, req.params.id);

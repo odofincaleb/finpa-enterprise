@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { AuthedRequest, canManageBusinessRecords, canViewBusiness, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canManageBusinessRecords, canViewBusiness, requireAuth, requireSubscription, requireEnterpriseTier } from "../middleware/auth";
 import { AppError } from "../lib/errors";
 import {
   pgCreateBranch,
@@ -29,7 +29,7 @@ const transferSchema = z.object({
 });
 
 // GET /api/business/branches
-router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
+router.get("/", requireAuth, requireSubscription, requireEnterpriseTier, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const branches = await pgListBranches(userId, {
@@ -42,7 +42,7 @@ router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, r
 });
 
 // POST /api/business/branches
-router.post("/", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.post("/", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = branchSchema.safeParse(req.body);
@@ -55,7 +55,7 @@ router.post("/", requireAuth, requireSubscription, canManageBusinessRecords, asy
 });
 
 // GET /api/business/branches/:id
-router.get("/:id", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
+router.get("/:id", requireAuth, requireSubscription, requireEnterpriseTier, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const branch = await pgGetBranch(userId, req.params.id);
@@ -66,7 +66,7 @@ router.get("/:id", requireAuth, requireSubscription, canViewBusiness, async (req
 });
 
 // PATCH /api/business/branches/:id
-router.patch("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.patch("/:id", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = branchSchema.partial().safeParse(req.body);
@@ -79,7 +79,7 @@ router.patch("/:id", requireAuth, requireSubscription, canManageBusinessRecords,
 });
 
 // DELETE /api/business/branches/:id
-router.delete("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.delete("/:id", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     await pgDeleteBranch(userId, req.params.id);
@@ -91,7 +91,7 @@ router.delete("/:id", requireAuth, requireSubscription, canManageBusinessRecords
 
 // POST /api/business/branches/transfer
 // Body: { item_id, quantity, branch_from, branch_to, notes? }
-router.post("/transfer", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.post("/transfer", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = transferSchema.safeParse(req.body);

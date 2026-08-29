@@ -6,6 +6,7 @@ import {
   renderPaystackSuccessPage,
 } from "../lib/paystackSuccessPage";
 import {
+  BUSINESS_PAYSTACK_PLANS,
   initializePaystackCheckout,
   processVerifiedPaystackPurchase,
   verifyFinpaRouterSecret,
@@ -46,6 +47,20 @@ const checkoutSchema = z.object({
 });
 
 router.use(rateLimit({ windowMs: 60 * 1000, max: 30 }));
+
+// GET /api/checkout/plans — public plan catalog (used by sales pages + portal)
+router.get("/plans", (_req, res) => {
+  const plans = Object.values(BUSINESS_PAYSTACK_PLANS).map((p) => ({
+    id: p.id,
+    label: p.label,
+    period: p.period,
+    durationDays: p.durationDays,
+    currency: p.currency,
+    amountSubunits: p.amountSubunits,
+    tier: p.tier,
+  }));
+  res.json({ plans });
+});
 
 router.post("/paystack/initialize", async (req, res, next) => {
   try {

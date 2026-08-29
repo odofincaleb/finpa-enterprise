@@ -38,4 +38,5 @@ export type PinSale = {
   sold_at: string;
   metadata: Record<string, unknown>;
   email_status: "pending" | "sent" | "failed";
+  tier?: "business" | "enterprise";
 };

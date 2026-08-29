@@ -2,7 +2,7 @@ import { Request, Response, NextFunction } from "express";
 import { getSupabase, hasSupabase } from "../lib/supabase";
 import { AppError } from "../lib/errors";
 import type { Profile } from "../types/transaction";
-import { getProfile } from "../services/database";
+import { getProfile, getStaffContext, hasActiveStaffAccess } from "../services/database";
 
 export interface AuthedRequest extends Request {
   userId: string;
@@ -63,7 +63,75 @@ export async function requireAuth(req: Request, _res: Response, next: NextFuncti
   }
 }
 
-export function requireSubscription(req: Request, _res: Response, next: NextFunction) {
+
+export type BusinessRole = "owner" | "manager" | "cashier" | "viewer";
+
+async function resolveBusinessRole(req: Request): Promise<BusinessRole> {
+  const { userId, userEmail, profile } = req as AuthedRequest;
+  if (isSuperAdminEmail(userEmail || profile.email)) return "owner";
+  const ctx = await getStaffContext(userId);
+  // No staff context means a normal owner/user account that has not joined another business.
+  return (ctx?.role ?? "owner") as BusinessRole;
+}
+
+export function requireOwner(req: Request, _res: Response, next: NextFunction) {
+  void (async () => {
+    try {
+      const role = await resolveBusinessRole(req);
+      if (role !== "owner") throw new AppError(403, "FORBIDDEN", "Owner access required");
+      next();
+    } catch (err) {
+      next(err);
+    }
+  })();
+}
+
+export function requireBusinessRole(allowed: BusinessRole[]) {
+  return (req: Request, _res: Response, next: NextFunction) => {
+    void (async () => {
+      try {
+        const role = await resolveBusinessRole(req);
+        if (!allowed.includes(role)) {
+          throw new AppError(403, "FORBIDDEN", "Your staff role does not allow this action");
+        }
+        next();
+      } catch (err) {
+        next(err);
+      }
+    })();
+  };
+}
+
+export const canViewBusiness = requireBusinessRole(["owner", "manager", "cashier", "viewer"]);
+export const canRecordBusiness = requireBusinessRole(["owner", "manager", "cashier"]);
+export const canManageBusinessRecords = requireBusinessRole(["owner", "manager"]);
+export const canViewReports = requireBusinessRole(["owner", "manager", "viewer"]);
+
+/**
+ * FINPA Enterprise tier gate: inventory, branches, purchase orders, and
+ * invoices are Enterprise-tier features. Super admins always pass.
+ * Staff ride the owner's subscription (staffContext already requires it).
+ */
+export function requireEnterpriseTier(req: Request, _res: Response, next: NextFunction) {
+  void (async () => {
+    try {
+      const { userEmail, profile } = req as AuthedRequest;
+      if (isSuperAdminEmail(userEmail || profile.email)) {
+        next();
+        return;
+      }
+      const tier = profile.tier ?? "business";
+      if (tier !== "enterprise") {
+        throw new AppError(403, "ENTERPRISE_REQUIRED", "This feature requires the FINPA Enterprise plan");
+      }
+      next();
+    } catch (err) {
+      next(err);
+    }
+  })();
+}
+
+export async function requireSubscription(req: Request, _res: Response, next: NextFunction) {
   try {
     const { profile, userEmail } = req as AuthedRequest;
     // Superadmins bypass PIN gate (same as mobile Activate screen)
@@ -72,11 +140,14 @@ export function requireSubscription(req: Request, _res: Response, next: NextFunc
       return;
     }
     if (!isActive(profile.subscription_expires_at)) {
-      throw new AppError(
-        403,
-        "SUBSCRIPTION_REQUIRED",
-        "Activate FINPA Business with a valid PIN to continue",
-      );
+      const staffActive = await hasActiveStaffAccess(profile.id);
+      if (!staffActive) {
+        throw new AppError(
+          403,
+          "SUBSCRIPTION_REQUIRED",
+          "Activate FINPA Business with a valid PIN or accept a staff invite to continue",
+        );
+      }
     }
     next();
   } catch (err) {

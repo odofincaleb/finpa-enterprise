@@ -14,6 +14,7 @@ import { ReportsPage } from "./pages/ReportsPage";
 import { SuppliersPage } from "./pages/SuppliersPage";
 import { PurchaseOrdersPage } from "./pages/PurchaseOrdersPage";
 import { InvoicesPage } from "./pages/InvoicesPage";
+import { PricingPage } from "./pages/PricingPage";
 
 function Protected() {
   const { session, loading } = useAuth();
@@ -38,6 +39,7 @@ export function App() {
         <Route path="suppliers" element={<SuppliersPage />} />
         <Route path="purchase-orders" element={<PurchaseOrdersPage />} />
         <Route path="invoices" element={<InvoicesPage />} />
+        <Route path="plans" element={<PricingPage />} />
       </Route>
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>

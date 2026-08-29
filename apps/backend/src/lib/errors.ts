@@ -23,6 +23,7 @@ export type ErrorCode =
   | "TRANSFER_FAILED"
   | "PO_RECEIVE_FAILED"
   | "INVOICE_CREATE_FAILED"
+  | "ENTERPRISE_REQUIRED"
   | "INTERNAL";
 
 export class AppError extends Error {

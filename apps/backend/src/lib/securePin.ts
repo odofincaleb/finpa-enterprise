@@ -4,6 +4,7 @@ import { randomInt } from "crypto";
 const ALPHABET = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
 
 export const PIN_PREFIX = "BUS";
+export const ENTERPRISE_PIN_PREFIX = "ENT";
 export const DEMO_PIN_CODE = "BUS-DEMO-0001";
 
 /** Crypto-secure alphanumeric chunk for activation PIN codes. */
@@ -15,8 +16,9 @@ export function randomPinChunk(length = 4): string {
   return out;
 }
 
-export function generateActivationCode(): string {
-  return `${PIN_PREFIX}-${randomPinChunk()}-${randomPinChunk()}`;
+export function generateActivationCode(tier: "business" | "enterprise" = "business"): string {
+  const prefix = tier === "enterprise" ? ENTERPRISE_PIN_PREFIX : PIN_PREFIX;
+  return `${prefix}-${randomPinChunk()}-${randomPinChunk()}`;
 }
 
 /** Demo / review PINs are off unless explicitly enabled. */

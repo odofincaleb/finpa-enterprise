@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { AuthedRequest, canManageBusinessRecords, canViewBusiness, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canManageBusinessRecords, canViewBusiness, requireAuth, requireSubscription, requireEnterpriseTier } from "../middleware/auth";
 import { AppError } from "../lib/errors";
 import {
   pgCreatePurchaseOrder,
@@ -45,7 +45,7 @@ const receiveSchema = z.object({
 
 // ===== Suppliers =====
 
-router.get("/suppliers", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
+router.get("/suppliers", requireAuth, requireSubscription, requireEnterpriseTier, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const suppliers = await pgListSuppliers(userId, {
@@ -57,7 +57,7 @@ router.get("/suppliers", requireAuth, requireSubscription, canViewBusiness, asyn
   }
 });
 
-router.post("/suppliers", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.post("/suppliers", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = supplierSchema.safeParse(req.body);
@@ -69,7 +69,7 @@ router.post("/suppliers", requireAuth, requireSubscription, canManageBusinessRec
   }
 });
 
-router.patch("/suppliers/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.patch("/suppliers/:id", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = supplierSchema.partial().safeParse(req.body);
@@ -81,7 +81,7 @@ router.patch("/suppliers/:id", requireAuth, requireSubscription, canManageBusine
   }
 });
 
-router.delete("/suppliers/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.delete("/suppliers/:id", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     await pgDeleteSupplier(userId, req.params.id);
@@ -94,7 +94,7 @@ router.delete("/suppliers/:id", requireAuth, requireSubscription, canManageBusin
 // ===== Purchase Orders =====
 // Router mounted at /api/business/purchase-orders, so "/" is the PO list.
 
-router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
+router.get("/", requireAuth, requireSubscription, requireEnterpriseTier, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const status = typeof req.query.status === "string" ? req.query.status : undefined;
@@ -107,7 +107,7 @@ router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, r
   }
 });
 
-router.post("/", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.post("/", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = poSchema.safeParse(req.body);
@@ -119,7 +119,7 @@ router.post("/", requireAuth, requireSubscription, canManageBusinessRecords, asy
   }
 });
 
-router.get("/:id", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
+router.get("/:id", requireAuth, requireSubscription, requireEnterpriseTier, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const order = await pgGetPurchaseOrder(userId, req.params.id);
@@ -130,7 +130,7 @@ router.get("/:id", requireAuth, requireSubscription, canViewBusiness, async (req
 });
 
 // POST /api/business/purchase-orders/:id/receive/:poItemId  body: { quantity }
-router.post("/:id/receive/:poItemId", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
+router.post("/:id/receive/:poItemId", requireAuth, requireSubscription, requireEnterpriseTier, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = receiveSchema.safeParse(req.body);

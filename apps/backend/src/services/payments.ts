@@ -8,7 +8,15 @@ export type BusinessPaystackPlanId =
   | "launch_annual_ngn"
   | "monthly_usd"
   | "annual_usd"
-  | "launch_annual_usd";
+  | "launch_annual_usd"
+  | "enterprise_monthly_ngn"
+  | "enterprise_annual_ngn"
+  | "enterprise_launch_annual_ngn"
+  | "enterprise_monthly_usd"
+  | "enterprise_annual_usd"
+  | "enterprise_launch_annual_usd";
+
+export type BusinessTier = "business" | "enterprise";
 
 export type BusinessPaystackPlan = {
   id: BusinessPaystackPlanId;
@@ -17,6 +25,7 @@ export type BusinessPaystackPlan = {
   durationDays: number;
   currency: "NGN" | "USD";
   amountSubunits: number;
+  tier: BusinessTier;
 };
 
 export const BUSINESS_PAYSTACK_PLANS: Record<BusinessPaystackPlanId, BusinessPaystackPlan> = {
@@ -27,6 +36,7 @@ export const BUSINESS_PAYSTACK_PLANS: Record<BusinessPaystackPlanId, BusinessPay
     durationDays: 30,
     currency: "NGN",
     amountSubunits: 300_000,
+    tier: "business",
   },
   annual_ngn: {
     id: "annual_ngn",
@@ -35,6 +45,7 @@ export const BUSINESS_PAYSTACK_PLANS: Record<BusinessPaystackPlanId, BusinessPay
     durationDays: 365,
     currency: "NGN",
     amountSubunits: 2_500_000,
+    tier: "business",
   },
   launch_annual_ngn: {
     id: "launch_annual_ngn",
@@ -43,6 +54,7 @@ export const BUSINESS_PAYSTACK_PLANS: Record<BusinessPaystackPlanId, BusinessPay
     durationDays: 365,
     currency: "NGN",
     amountSubunits: 2_000_000,
+    tier: "business",
   },
   monthly_usd: {
     id: "monthly_usd",
@@ -51,6 +63,7 @@ export const BUSINESS_PAYSTACK_PLANS: Record<BusinessPaystackPlanId, BusinessPay
     durationDays: 30,
     currency: "USD",
     amountSubunits: 699,
+    tier: "business",
   },
   annual_usd: {
     id: "annual_usd",
@@ -59,6 +72,7 @@ export const BUSINESS_PAYSTACK_PLANS: Record<BusinessPaystackPlanId, BusinessPay
     durationDays: 365,
     currency: "USD",
     amountSubunits: 5_900,
+    tier: "business",
   },
   launch_annual_usd: {
     id: "launch_annual_usd",
@@ -67,6 +81,61 @@ export const BUSINESS_PAYSTACK_PLANS: Record<BusinessPaystackPlanId, BusinessPay
     durationDays: 365,
     currency: "USD",
     amountSubunits: 4_900,
+    tier: "business",
+  },
+  enterprise_monthly_ngn: {
+    id: "enterprise_monthly_ngn",
+    label: "FINPA Enterprise Monthly",
+    period: "monthly",
+    durationDays: 30,
+    currency: "NGN",
+    amountSubunits: 1_000_000,
+    tier: "enterprise",
+  },
+  enterprise_annual_ngn: {
+    id: "enterprise_annual_ngn",
+    label: "FINPA Enterprise Annual",
+    period: "annual",
+    durationDays: 365,
+    currency: "NGN",
+    amountSubunits: 9_000_000,
+    tier: "enterprise",
+  },
+  enterprise_launch_annual_ngn: {
+    id: "enterprise_launch_annual_ngn",
+    label: "FINPA Enterprise Launch Annual Promo",
+    period: "annual",
+    durationDays: 365,
+    currency: "NGN",
+    amountSubunits: 7_000_000,
+    tier: "enterprise",
+  },
+  enterprise_monthly_usd: {
+    id: "enterprise_monthly_usd",
+    label: "FINPA Enterprise USD Monthly",
+    period: "monthly",
+    durationDays: 30,
+    currency: "USD",
+    amountSubunits: 2_499,
+    tier: "enterprise",
+  },
+  enterprise_annual_usd: {
+    id: "enterprise_annual_usd",
+    label: "FINPA Enterprise USD Annual",
+    period: "annual",
+    durationDays: 365,
+    currency: "USD",
+    amountSubunits: 19_900,
+    tier: "enterprise",
+  },
+  enterprise_launch_annual_usd: {
+    id: "enterprise_launch_annual_usd",
+    label: "FINPA Enterprise USD Launch Annual Promo",
+    period: "annual",
+    durationDays: 365,
+    currency: "USD",
+    amountSubunits: 14_900,
+    tier: "enterprise",
   },
 };
 
@@ -238,6 +307,12 @@ async function deliverPinEmail(sale: PinSale): Promise<"sent" | "pending" | "fai
         amount_paid: sale.amount_paid,
         reference: sale.paystack_reference,
         buyer_name: sale.buyer_name,
+        apk_download_url:
+          process.env.FINPA_BUSINESS_APK_URL ||
+          "https://finpa-business.fideantech.com/apk/FINPA-Business-v1.0.10.apk",
+        sales_page_url:
+          process.env.FINPA_BUSINESS_SALES_PAGE_URL ||
+          "https://fideantech.com/finpa-business/",
         webhook_secret: emailSecret || undefined,
       }),
     });
@@ -290,6 +365,7 @@ export async function processVerifiedPaystackPurchase(
     sold_at: tx.paid_at || new Date().toISOString(),
     metadata: tx.metadata || {},
     email_status: "pending",
+    tier: plan.tier,
   });
 
   return deliverPinEmailAndPersist(sale);

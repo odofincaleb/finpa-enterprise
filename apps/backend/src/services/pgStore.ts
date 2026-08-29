@@ -72,6 +72,7 @@ function mapProfile(row: Record<string, unknown>): Profile {
     subscription_expires_at: isoOrNull(row.subscription_expires_at),
     activated_at: isoOrNull(row.activated_at),
     created_at: iso(row.created_at),
+    tier: (row.tier as Profile["tier"]) ?? "business",
   };
 }
 
@@ -334,17 +335,19 @@ export async function pgCreatePinSale(input: Omit<PinSale, "id" | "pin_code">): 
   if (existing) return existing;
   const pool = getPool();
   const client = await pool.connect();
-  const code = generateActivationCode();
+  const tier = input.tier ?? "business";
+  const code = generateActivationCode(tier);
   try {
     await client.query("BEGIN");
     await client.query(
-      `INSERT INTO activation_pins (code, period, duration_days, notes)
-       VALUES ($1, $2, $3, $4)`,
+      `INSERT INTO activation_pins (code, period, duration_days, notes, tier)
+       VALUES ($1, $2, $3, $4, $5)`,
       [
         code,
         input.period,
         input.duration_days,
         `Paystack sale ${input.paystack_reference} ${input.buyer_email}`.trim(),
+        tier,
       ],
     );
     const { rows } = await client.query(

@@ -10,6 +10,7 @@ interface MeProfile {
     preferred_currency: string;
     subscription_period: string | null;
     subscription_expires_at: string | null;
+    tier?: "business" | "enterprise";
   };
   subscriptionActive: boolean;
   isSuperAdmin: boolean;
