@@ -337,6 +337,33 @@ export async function deleteDebtor(userId: string, id: string): Promise<void> {
   return memoryDeleteDebtor(userId, id);
 }
 
+export async function bulkCreateDebtors(
+  userId: string,
+  rows: Array<{ row: number; customer_name: string; phone?: string | null; total_amount: number; amount_paid?: number; due_date?: string | null; notes?: string | null }>,
+): Promise<{ created: number; skipped: number; rows: Array<{ row: number; status: "created" | "skipped"; customer_name: string; message?: string }> }> {
+  if (hasDatabase()) return pg.pgBulkCreateDebtors(userId, rows);
+  // Memory fallback: sequential single creates (no transaction).
+  const out: Array<{ row: number; status: "created" | "skipped"; customer_name: string; message?: string }> = [];
+  let created = 0;
+  for (const r of rows) {
+    try {
+      await memoryCreateDebtor(userId, {
+        customer_name: r.customer_name,
+        phone: r.phone,
+        total_amount: r.total_amount,
+        amount_paid: r.amount_paid,
+        due_date: r.due_date,
+        notes: r.notes,
+      });
+      created++;
+      out.push({ row: r.row, status: "created", customer_name: r.customer_name });
+    } catch (err) {
+      out.push({ row: r.row, status: "skipped", customer_name: r.customer_name, message: err instanceof Error ? err.message.slice(0, 200) : "error" });
+    }
+  }
+  return { created, skipped: rows.length - created, rows: out };
+}
+
 export async function getDashboard(
   userId: string,
   range: "today" | "weekly" | "monthly" = "today",

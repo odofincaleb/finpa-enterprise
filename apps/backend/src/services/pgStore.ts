@@ -1989,3 +1989,74 @@ export async function pgBranchComparison(userId: string): Promise<BranchComparis
     sales_count: num(row.sales_count),
   }));
 }
+
+
+// ====== FINPA Enterprise: bulk debtor import ======
+
+export interface BulkDebtorResult {
+  created: number;
+  skipped: number;
+  rows: Array<{ row: number; status: "created" | "skipped"; customer_name: string; message?: string }>;
+}
+
+export async function pgBulkCreateDebtors(
+  userId: string,
+  rows: Array<{ row: number; customer_name: string; phone?: string | null; total_amount: number; amount_paid?: number; due_date?: string | null; notes?: string | null }>,
+): Promise<BulkDebtorResult> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const created: BulkDebtorResult["rows"] = [];
+  let createdCount = 0;
+
+  for (const input of rows) {
+    const paid = input.amount_paid ?? 0;
+    const status: DebtorStatus =
+      paid <= 0 ? "open" : paid >= input.total_amount ? "paid" : "partial";
+    try {
+      const { rows: debtorRows } = await pool.query(
+        `INSERT INTO debtors (
+           business_id, customer_name, phone, total_amount, amount_paid, due_date, status, notes, created_by
+         ) VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+         RETURNING id`,
+        [
+          biz.id,
+          input.customer_name.trim(),
+          input.phone ?? null,
+          input.total_amount,
+          paid,
+          input.due_date ?? null,
+          status,
+          input.notes ?? null,
+          userId,
+        ],
+      );
+      const debtorId = String(debtorRows[0].id);
+      // Mirror single-debtor behavior: record the credit as a ledger sale.
+      await pool.query(
+        `INSERT INTO sale_transactions (
+           business_id, item_or_service, quantity, unit_price, amount,
+           payment_method, customer_name, notes, client_id, created_by
+         ) VALUES ($1,$2,1,$3,$3,'credit',$4,$5,$6,$7)`,
+        [
+          biz.id,
+          input.notes || `Credit sale to ${input.customer_name.trim()}`,
+          input.total_amount,
+          input.customer_name.trim(),
+          `Linked debtor: ${debtorId}`,
+          debtorId,
+          userId,
+        ],
+      );
+      created.push({ row: input.row, status: "created", customer_name: input.customer_name.trim() });
+      createdCount++;
+    } catch (err) {
+      created.push({
+        row: input.row,
+        status: "skipped",
+        customer_name: input.customer_name.trim(),
+        message: err instanceof Error ? err.message.slice(0, 200) : "DB error",
+      });
+    }
+  }
+  return { created: createdCount, skipped: rows.length - createdCount, rows: created };
+}

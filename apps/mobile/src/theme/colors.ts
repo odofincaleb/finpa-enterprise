@@ -1,5 +1,28 @@
 export type ThemeMode = "light" | "dark";
 
+/**
+ * Which product tier this build is. The Enterprise APK ships with
+ * com.finpa.enterprise.mobile, so we derive it from the native config at
+ * runtime — this is more reliable than an EXPO_PUBLIC_* env var, which is
+ * only inlined at JS bundle time and can silently default to "business".
+ */
+export const APP_TIER: "business" | "enterprise" = (() => {
+  try {
+    // eslint-disable-next-line @typescript-eslint/no-var-requires
+    const Constants = require("expo-constants").default;
+    const appConfig = Constants.expoConfig ?? Constants.manifest ?? {};
+    const name = String(appConfig.name ?? "").toLowerCase();
+    const pkg =
+      String(appConfig.android?.package ?? "") +
+      String(appConfig.ios?.bundleIdentifier ?? "");
+    const id = name + " " + pkg;
+    if (id.includes("enterprise")) return "enterprise";
+  } catch {
+    // fall through to env check
+  }
+  return process.env.EXPO_PUBLIC_APP_TIER === "enterprise" ? "enterprise" : "business";
+})();
+
 export type ThemeColors = {
   ink: string;
   inkSoft: string;
@@ -26,9 +49,6 @@ export type ThemeColors = {
   trackBg: string;
   chipActiveBg: string;
 };
-
-export const APP_TIER: "business" | "enterprise" =
-  process.env.EXPO_PUBLIC_APP_TIER === "enterprise" ? "enterprise" : "business";
 
 // FINPA Business: espresso/charcoal + amber/gold + emerald accents.
 const businessDark: ThemeColors = {

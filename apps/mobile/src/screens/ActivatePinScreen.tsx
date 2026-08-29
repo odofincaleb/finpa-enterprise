@@ -16,7 +16,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { ApiError, getApiUrl, redeemPin } from "../lib/api";
 import { showDevUi } from "../lib/env";
-import type { ThemeColors } from "../theme/colors";
+import { APP_TIER, type ThemeColors } from "../theme/colors";
 
 const DEMO_PINS = new Set(["BUS-DEMO-0001", "FINPA-DEMO-0001"]);
 
@@ -100,7 +100,7 @@ export function ActivatePinScreen() {
           </Pressable>
         ) : null}
         <BrandMark size={108} style={styles.logo} />
-        <Text style={styles.tagline}>Business sales, expenses, and profit</Text>
+        <Text style={styles.tagline}>{APP_TIER === "enterprise" ? "Enterprise sales, expenses, stock, and profit" : "Business sales, expenses, and profit"}</Text>
         <Text style={styles.lead}>Enter your Activation Pin</Text>
 
         <TextInput

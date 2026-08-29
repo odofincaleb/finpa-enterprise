@@ -13,7 +13,9 @@ import {
   listSales,
   updateSale,
   updateDebtor,
+  bulkCreateDebtors,
 } from "../services/database";
+import { DEBTOR_SAMPLE_CSV, parseDebtorCsv } from "../lib/debtorImport";
 
 const router = Router();
 
@@ -35,6 +37,35 @@ async function findLinkedDebtorSale(userId: string, debtorId: string) {
   const sales = await listSales(userId, { limit: 500 });
   return sales.find((sale) => sale.client_id === debtorId || sale.notes === `Linked debtor: ${debtorId}`) ?? null;
 }
+
+// GET /api/business/debtors/import-template — downloadable sample CSV
+router.get("/import-template", requireAuth, requireSubscription, canViewBusiness, (_req, res) => {
+  res.setHeader("Content-Type", "text/csv; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="finpa-debtors-template.csv"');
+  res.send(DEBTOR_SAMPLE_CSV);
+});
+
+// POST /api/business/debtors/import — bulk import debtors from CSV text
+router.post("/import", requireAuth, requireSubscription, canRecordBusiness, async (req, res, next) => {
+  try {
+    const { userId } = req as AuthedRequest;
+    const csvText = typeof req.body?.csv === "string" ? req.body.csv : req.body;
+    if (typeof csvText !== "string" || !csvText.trim()) {
+      throw new AppError(400, "VALIDATION_ERROR", "Send the CSV content in the request body (field: csv)");
+    }
+    const parsed = parseDebtorCsv(csvText);
+    const result = parsed.rows.length > 0 ? await bulkCreateDebtors(userId, parsed.rows) : { created: 0, skipped: 0, rows: [] };
+    res.status(201).json({
+      parsedRows: parsed.rows.length,
+      validationErrors: parsed.errors,
+      created: result.created,
+      skipped: result.skipped,
+      rows: result.rows,
+    });
+  } catch (err) {
+    next(err);
+  }
+});
 
 router.post("/", requireAuth, requireSubscription, canRecordBusiness, async (req, res, next) => {
   try {

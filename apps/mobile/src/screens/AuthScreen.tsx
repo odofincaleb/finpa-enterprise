@@ -17,7 +17,7 @@ import { Eye, EyeOff } from "lucide-react-native";
 import { BrandMark } from "../components/BrandMark";
 import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
-import type { ThemeColors } from "../theme/colors";
+import { APP_TIER, type ThemeColors } from "../theme/colors";
 import { getApiUrl } from "../lib/api";
 import { showDevUi } from "../lib/env";
 
@@ -60,7 +60,7 @@ export function AuthScreen() {
         >
           <Pressable onPress={Keyboard.dismiss}>
             <BrandMark size={120} style={styles.logo} />
-            <Text style={styles.tagline}>Business sales, expenses, and profit</Text>
+            <Text style={styles.tagline}>{APP_TIER === "enterprise" ? "Enterprise sales, expenses, stock, and profit" : "Business sales, expenses, and profit"}</Text>
             <Text style={styles.lead}>
               Record sales and expenses in seconds. See today&apos;s profit without a spreadsheet.
             </Text>

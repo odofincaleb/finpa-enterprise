@@ -19,7 +19,7 @@ import { updateCurrency } from "../lib/api";
 import { currencyLabel } from "../lib/currency";
 import { canViewReports, isOwnerRole, roleLabel } from "../lib/permissions";
 import { CURRENCIES, type CurrencyCode } from "../types";
-import type { ThemeColors } from "../theme/colors";
+import { APP_TIER, type ThemeColors } from "../theme/colors";
 import type { RootStackParamList } from "../navigation/types";
 
 export function SettingsScreen() {
@@ -137,8 +137,12 @@ export function SettingsScreen() {
             Plan:{" "}
             {subscriptionActive
               ? profile?.subscription_period === "annual"
-                ? "FINPA Business Annual"
-                : "FINPA Business Monthly"
+                ? APP_TIER === "enterprise"
+                  ? "FINPA Enterprise Annual"
+                  : "FINPA Business Annual"
+                : APP_TIER === "enterprise"
+                  ? "FINPA Enterprise Monthly"
+                  : "FINPA Business Monthly"
               : "None"}
           </Text>
           <Text style={styles.body}>
@@ -151,9 +155,9 @@ export function SettingsScreen() {
             </Pressable>
             <Pressable
               style={styles.subBtnAlt}
-              onPress={() => void Linking.openURL("https://fideantech.com/finpa/")}
+              onPress={() => void Linking.openURL(APP_TIER === "enterprise" ? "https://finpa-business.fideantech.com/portal/#/plans" : "https://fideantech.com/finpa/")}
             >
-              <Text style={styles.subBtnAltText}>💳 Get FINPA Business → fideantech.com/finpa/</Text>
+              <Text style={styles.subBtnAltText}>{APP_TIER === "enterprise" ? "💳 Get FINPA Enterprise → finpa-business.fideantech.com/portal/#/plans" : "💳 Get FINPA Business → fideantech.com/finpa/"}</Text>
             </Pressable>
           </View>
         </View>
