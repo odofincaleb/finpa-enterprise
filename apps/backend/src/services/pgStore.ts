@@ -17,9 +17,18 @@ import {
   type ExpenseCategory,
   type ExpenseRecord,
   type ExpenseWrite,
+  type InventoryItem,
+  type InventoryItemWrite,
+  type InventoryLowStockItem,
   type LedgerItem,
+  type StaffContext,
+  type StaffMember,
+  type StaffRole,
   type SaleRecord,
   type SaleWrite,
+  type StockMovement,
+  type StockMovementType,
+  type StockMovementWrite,
 } from "../types/business";
 import type { AdminPin, PinSale } from "../types/pins";
 
@@ -62,6 +71,27 @@ function mapBusiness(row: Record<string, unknown>): BusinessProfile {
     created_at: iso(row.created_at),
     updated_at: iso(row.updated_at),
   };
+}
+
+function mapStaff(row: Record<string, unknown>): StaffMember {
+  return {
+    id: String(row.id),
+    business_id: String(row.business_id),
+    user_id: row.user_id != null ? String(row.user_id) : null,
+    email: String(row.email ?? ""),
+    display_name: row.display_name != null ? String(row.display_name) : null,
+    role: (row.role as StaffRole) || "cashier",
+    status: (row.status as StaffMember["status"]) || "invited",
+    invite_code: String(row.invite_code ?? ""),
+    invited_by: String(row.invited_by ?? ""),
+    accepted_at: isoOrNull(row.accepted_at),
+    created_at: iso(row.created_at),
+    updated_at: iso(row.updated_at),
+  };
+}
+
+function makeInviteCode() {
+  return `STAFF-${Math.random().toString(36).slice(2, 6).toUpperCase()}-${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
 }
 
 function mapSale(row: Record<string, unknown>): SaleRecord {
@@ -423,10 +453,51 @@ export async function pgGetBusinessForOwner(userId: string): Promise<BusinessPro
   return rows[0] ? mapBusiness(rows[0]) : null;
 }
 
-export async function pgRequireBusiness(userId: string): Promise<BusinessProfile> {
+export async function pgGetStaffContext(userId: string): Promise<StaffContext | null> {
+  const owner = await pgGetBusinessForOwner(userId);
+  if (owner) return { business: owner, membership: null, role: "owner" };
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT s.*, b.owner_user_id, b.business_name, b.business_type, b.currency, b.created_at AS business_created_at, b.updated_at AS business_updated_at
+     FROM business_staff s
+     JOIN business_profiles b ON b.id = s.business_id
+     WHERE s.user_id = $1 AND s.status = 'active'
+     ORDER BY s.accepted_at DESC NULLS LAST, s.created_at DESC
+     LIMIT 1`,
+    [userId],
+  );
+  if (!rows[0]) return null;
+  const row = rows[0];
+  const business = mapBusiness({
+    id: row.business_id,
+    owner_user_id: row.owner_user_id,
+    business_name: row.business_name,
+    business_type: row.business_type,
+    currency: row.currency,
+    created_at: row.business_created_at,
+    updated_at: row.business_updated_at,
+  });
+  const membership = mapStaff(row);
+  return { business, membership, role: membership.role };
+}
+
+export async function pgGetBusinessForUser(userId: string): Promise<BusinessProfile | null> {
+  const ctx = await pgGetStaffContext(userId);
+  return ctx?.business ?? null;
+}
+
+export async function pgRequireOwnedBusiness(userId: string): Promise<BusinessProfile> {
   const biz = await pgGetBusinessForOwner(userId);
   if (!biz) {
     throw new AppError(404, "NOT_FOUND", "Create a business profile first");
+  }
+  return biz;
+}
+
+export async function pgRequireBusiness(userId: string): Promise<BusinessProfile> {
+  const biz = await pgGetBusinessForUser(userId);
+  if (!biz) {
+    throw new AppError(404, "NOT_FOUND", "Create a business profile or accept a staff invite first");
   }
   return biz;
 }
@@ -469,7 +540,7 @@ export async function pgUpdateBusiness(
   userId: string,
   patch: { business_name?: string; business_type?: string | null; currency?: string },
 ): Promise<BusinessProfile> {
-  const biz = await pgRequireBusiness(userId);
+  const biz = await pgRequireOwnedBusiness(userId);
   const pool = getPool();
   const { rows } = await pool.query(
     `UPDATE business_profiles
@@ -493,7 +564,7 @@ export async function pgCreateSale(userId: string, input: SaleWrite): Promise<Sa
     `INSERT INTO sale_transactions (
        business_id, amount, item_or_service, payment_method, customer_name,
        quantity, unit_price, sold_at, notes, created_by, client_id, sync_status
-     ) VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::timestamptz, now()),$9,$10,$11,'synced')
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::timestamptz, now()),$9,$10,$11,'synced')
      RETURNING *`,
     [
       biz.id,
@@ -509,7 +580,34 @@ export async function pgCreateSale(userId: string, input: SaleWrite): Promise<Sa
       input.client_id ?? null,
     ],
   );
-  return mapSale(rows[0]);
+  const sale = mapSale(rows[0]);
+
+  // FINPA Enterprise M1: auto-deduct inventory when a sale records a matching item.
+  // Only when the item_or_service exactly matches an inventory item name (case-insensitive)
+  // so generic free-text sales ("Sale") never touch stock.
+  const itemName = (input.item_or_service ?? "").trim();
+  if (itemName) {
+    try {
+      const { rows: invRows } = await pool.query(
+        `SELECT id, name, current_stock FROM inventory_items
+         WHERE business_id = $1 AND lower(name) = lower($2) AND is_active = TRUE
+         LIMIT 1`,
+        [biz.id, itemName],
+      );
+      if (invRows[0]) {
+        const qty = input.quantity ?? 1;
+        await pool.query(
+          `SELECT apply_stock_movement($1,$2,'sold',$3,NULL,'sale',$4,$5,$6)`,
+          [biz.id, invRows[0].id, qty, sale.id, input.notes ?? null, userId],
+        );
+      }
+    } catch (invErr) {
+      // Inventory deduction must never break the sale itself.
+      console.error("Inventory auto-deduct failed for sale", sale.id, invErr);
+    }
+  }
+
+  return sale;
 }
 
 export async function pgListSales(
@@ -858,7 +956,7 @@ export async function pgDashboard(
   userId: string,
   range: "today" | "weekly" | "monthly",
 ): Promise<DashboardSummary> {
-  const biz = await pgGetBusinessForOwner(userId);
+  const biz = await pgRequireBusiness(userId).catch(() => null);
   if (!biz) {
     return {
       todaySales: 0,
@@ -935,7 +1033,7 @@ export async function pgLoadReportData(userId: string): Promise<{
   debtors: DebtorRecord[];
   payments: DebtorPayment[];
 }> {
-  const biz = await pgGetBusinessForOwner(userId);
+  const biz = await pgRequireBusiness(userId).catch(() => null);
   if (!biz) return { sales: [], expenses: [], debtors: [], payments: [] };
   const pool = getPool();
   const [saleRes, expRes, debtorRes, payRes] = await Promise.all([
@@ -955,4 +1053,331 @@ export async function pgLoadReportData(userId: string): Promise<{
     debtors: debtorRes.rows.map(mapDebtor),
     payments: payRes.rows.map(mapPayment),
   };
+}
+
+
+export async function pgCreateStaffInvite(
+  ownerUserId: string,
+  input: { email: string; display_name?: string | null; role: StaffRole },
+): Promise<StaffMember> {
+  const biz = await pgRequireOwnedBusiness(ownerUserId);
+  const pool = getPool();
+  const email = input.email.trim().toLowerCase();
+  const code = makeInviteCode();
+  const { rows } = await pool.query(
+    `INSERT INTO business_staff (business_id, email, display_name, role, status, invite_code, invited_by)
+     VALUES ($1,$2,$3,$4,'invited',$5,$6)
+     ON CONFLICT (business_id, lower(email))
+     DO UPDATE SET display_name = EXCLUDED.display_name,
+                   role = EXCLUDED.role,
+                   status = 'invited',
+                   invite_code = EXCLUDED.invite_code,
+                   invited_by = EXCLUDED.invited_by,
+                   user_id = NULL,
+                   accepted_at = NULL,
+                   updated_at = now()
+     RETURNING *`,
+    [biz.id, email, input.display_name?.trim() || null, input.role, code, ownerUserId],
+  );
+  return mapStaff(rows[0]);
+}
+
+export async function pgListStaff(ownerUserId: string): Promise<StaffMember[]> {
+  const biz = await pgRequireOwnedBusiness(ownerUserId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM business_staff WHERE business_id = $1 ORDER BY created_at DESC`,
+    [biz.id],
+  );
+  return rows.map(mapStaff);
+}
+
+export async function pgAcceptStaffInvite(userId: string, email: string, code: string): Promise<StaffContext> {
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `UPDATE business_staff
+     SET user_id = $1, status = 'active', accepted_at = now(), updated_at = now()
+     WHERE lower(email) = lower($2) AND upper(invite_code) = upper($3) AND status = 'invited'
+     RETURNING *`,
+    [userId, email.trim(), code.trim()],
+  );
+  if (!rows[0]) throw new AppError(400, "VALIDATION_ERROR", "Invalid, used, or revoked staff invite");
+  const membership = mapStaff(rows[0]);
+  const { rows: bizRows } = await pool.query(`SELECT * FROM business_profiles WHERE id = $1`, [membership.business_id]);
+  return { business: mapBusiness(bizRows[0]), membership, role: membership.role };
+}
+
+export async function pgRevokeStaff(ownerUserId: string, staffId: string): Promise<void> {
+  const biz = await pgRequireOwnedBusiness(ownerUserId);
+  const pool = getPool();
+  await pool.query(
+    `UPDATE business_staff SET status = 'revoked', updated_at = now() WHERE id = $1 AND business_id = $2`,
+    [staffId, biz.id],
+  );
+}
+
+export async function pgHasActiveStaffAccess(userId: string): Promise<boolean> {
+  const ctx = await pgGetStaffContext(userId);
+  if (!ctx?.membership) {
+    // Check if user has a pending (invited) staff invite — allows them past PIN gate
+    // Invited staff have user_id=NULL, so look up the profile email
+    const poolInvite = getPool();
+    const { rows: profRows } = await poolInvite.query(
+      `SELECT email FROM profiles WHERE id = $1 LIMIT 1`,
+      [userId],
+    );
+    if (profRows[0]?.email) {
+      const { rows: inviteRows } = await poolInvite.query(
+        `SELECT 1 FROM business_staff s
+         JOIN business_profiles b ON b.id = s.business_id
+         WHERE lower(s.email) = lower($1) AND s.status = 'invited'
+         LIMIT 1`,
+        [profRows[0].email],
+      );
+      if (inviteRows[0]) return true;
+    }
+    return false;
+  }
+  const poolActive = getPool();
+  const { rows } = await poolActive.query(
+    `SELECT p.subscription_expires_at
+     FROM profiles p
+     JOIN business_profiles b ON b.owner_user_id = p.id
+     WHERE b.id = $1
+     LIMIT 1`,
+    [ctx.business.id],
+  );
+  return rows[0]?.subscription_expires_at
+    ? new Date(rows[0].subscription_expires_at).getTime() > Date.now()
+    : false;
+}
+
+
+// ====== FINPA Enterprise M1: Inventory ======
+
+function mapInventoryItem(row: Record<string, unknown>): InventoryItem {
+  return {
+    id: String(row.id),
+    business_id: String(row.business_id),
+    name: String(row.name),
+    category: String(row.category ?? "General"),
+    unit: String(row.unit ?? "piece"),
+    cost_price: num(row.cost_price),
+    selling_price: num(row.selling_price),
+    reorder_level: num(row.reorder_level),
+    current_stock: num(row.current_stock),
+    branch_id: row.branch_id != null ? String(row.branch_id) : null,
+    is_active: Boolean(row.is_active),
+    created_by: String(row.created_by),
+    created_at: iso(row.created_at),
+    updated_at: iso(row.updated_at),
+  };
+}
+
+function mapStockMovement(row: Record<string, unknown>): StockMovement {
+  return {
+    id: String(row.id),
+    business_id: String(row.business_id),
+    item_id: String(row.item_id),
+    movement_type: row.movement_type as StockMovementType,
+    quantity: num(row.quantity),
+    unit_cost: row.unit_cost != null ? num(row.unit_cost) : null,
+    reference_type: row.reference_type != null ? String(row.reference_type) : null,
+    reference_id: row.reference_id != null ? String(row.reference_id) : null,
+    branch_from: row.branch_from != null ? String(row.branch_from) : null,
+    branch_to: row.branch_to != null ? String(row.branch_to) : null,
+    notes: row.notes != null ? String(row.notes) : null,
+    created_by: String(row.created_by),
+    created_at: iso(row.created_at),
+  };
+}
+
+export async function pgCreateInventoryItem(
+  userId: string,
+  input: InventoryItemWrite,
+): Promise<InventoryItem> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `INSERT INTO inventory_items (
+       business_id, name, category, unit, cost_price, selling_price,
+       reorder_level, current_stock, branch_id, created_by
+     ) VALUES ($1,$2,$3,$4,$5,$6,$7,0,$8,$9)
+     RETURNING *`,
+    [
+      biz.id,
+      input.name.trim(),
+      input.category?.trim() || "General",
+      input.unit?.trim() || "piece",
+      input.cost_price ?? 0,
+      input.selling_price ?? 0,
+      input.reorder_level ?? 0,
+      input.branch_id ?? null,
+      userId,
+    ],
+  );
+  return mapInventoryItem(rows[0]);
+}
+
+export async function pgListInventoryItems(
+  userId: string,
+  opts: { includeInactive?: boolean; category?: string; search?: string } = {},
+): Promise<InventoryItem[]> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const params: unknown[] = [biz.id];
+  const clauses = ["business_id = $1"];
+  if (!opts.includeInactive) {
+    params.push(true);
+    clauses.push(`is_active = $${params.length}`);
+  }
+  if (opts.category) {
+    params.push(opts.category);
+    clauses.push(`category = $${params.length}`);
+  }
+  if (opts.search) {
+    params.push(`%${opts.search.toLowerCase()}%`);
+    clauses.push(`lower(name) LIKE $${params.length}`);
+  }
+  const { rows } = await pool.query(
+    `SELECT * FROM inventory_items
+     WHERE ${clauses.join(" AND ")}
+     ORDER BY lower(name) ASC`,
+    params,
+  );
+  return rows.map(mapInventoryItem);
+}
+
+export async function pgGetInventoryItem(userId: string, id: string): Promise<InventoryItem> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM inventory_items WHERE id = $1 AND business_id = $2`,
+    [id, biz.id],
+  );
+  if (!rows[0]) throw new AppError(404, "NOT_FOUND", "Inventory item not found");
+  return mapInventoryItem(rows[0]);
+}
+
+export async function pgUpdateInventoryItem(
+  userId: string,
+  id: string,
+  patch: Partial<InventoryItemWrite>,
+): Promise<InventoryItem> {
+  const current = await pgGetInventoryItem(userId, id);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `UPDATE inventory_items SET
+       name = $3, category = $4, unit = $5, cost_price = $6, selling_price = $7,
+       reorder_level = $8, branch_id = $9, updated_at = now()
+     WHERE id = $1 AND business_id = $2
+     RETURNING *`,
+    [
+      id,
+      current.business_id,
+      patch.name?.trim() ?? current.name,
+      patch.category?.trim() || current.category,
+      patch.unit?.trim() || current.unit,
+      patch.cost_price ?? current.cost_price,
+      patch.selling_price ?? current.selling_price,
+      patch.reorder_level ?? current.reorder_level,
+      patch.branch_id !== undefined ? patch.branch_id : current.branch_id,
+    ],
+  );
+  return mapInventoryItem(rows[0]);
+}
+
+export async function pgDeleteInventoryItem(userId: string, id: string): Promise<void> {
+  const current = await pgGetInventoryItem(userId, id);
+  const pool = getPool();
+  await pool.query(`DELETE FROM inventory_items WHERE id = $1 AND business_id = $2`, [
+    id,
+    current.business_id,
+  ]);
+}
+
+export async function pgApplyStockMovement(
+  userId: string,
+  input: StockMovementWrite,
+): Promise<InventoryItem> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT apply_stock_movement($1,$2,$3,$4,$5,$6,$7,$8,$9) AS item`,
+    [
+      biz.id,
+      input.item_id,
+      input.movement_type,
+      input.quantity,
+      input.unit_cost ?? null,
+      input.reference_type ?? null,
+      input.reference_id ?? null,
+      input.notes ?? null,
+      userId,
+    ],
+  );
+  const item = (rows[0]?.item ?? null) as Record<string, unknown> | null;
+  if (!item) throw new AppError(400, "STOCK_MOVEMENT_FAILED", "Stock movement failed");
+  return mapInventoryItem(item);
+}
+
+export async function pgListStockMovements(
+  userId: string,
+  opts: { item_id?: string; limit?: number } = {},
+): Promise<StockMovement[]> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const params: unknown[] = [biz.id];
+  const clauses = ["business_id = $1"];
+  if (opts.item_id) {
+    params.push(opts.item_id);
+    clauses.push(`item_id = $${params.length}`);
+  }
+  params.push(Math.min(Math.max(opts.limit ?? 50, 1), 200));
+  const { rows } = await pool.query(
+    `SELECT * FROM stock_movements
+     WHERE ${clauses.join(" AND ")}
+     ORDER BY created_at DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  return rows.map(mapStockMovement);
+}
+
+export async function pgListLowStockItems(userId: string): Promise<InventoryLowStockItem[]> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT id, name, category, unit, current_stock, reorder_level,
+            GREATEST(0, reorder_level - current_stock) AS shortfall
+     FROM inventory_items
+     WHERE business_id = $1 AND is_active = TRUE AND reorder_level > 0
+       AND current_stock <= reorder_level
+     ORDER BY (current_stock - reorder_level) ASC`,
+    [biz.id],
+  );
+  return rows.map((row) => ({
+    id: String(row.id),
+    name: String(row.name),
+    category: String(row.category ?? "General"),
+    unit: String(row.unit ?? "piece"),
+    current_stock: num(row.current_stock),
+    reorder_level: num(row.reorder_level),
+    shortfall: num(row.shortfall),
+  }));
+}
+
+export async function pgFindInventoryItemByName(
+  userId: string,
+  name: string,
+): Promise<InventoryItem | null> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM inventory_items
+     WHERE business_id = $1 AND lower(name) = lower($2)
+     LIMIT 1`,
+    [biz.id, name.trim()],
+  );
+  return rows[0] ? mapInventoryItem(rows[0]) : null;
 }

@@ -101,7 +101,8 @@ describe("business API (memory store)", () => {
       .set("Authorization", `Bearer ${DEV_TOKEN}`);
     expect(monthly.status).toBe(200);
     expect(monthly.body.monthName).toBe("August");
-    expect(monthly.body.totalProfit).toBe(138000);
+    // 180,000 sales + 50,000 debtor credit sale (linked sale) - 42,000 expense
+    expect(monthly.body.totalProfit).toBe(188000);
     expect(monthly.body.profitMargin).toBeGreaterThan(0);
     expect(monthly.body.topSellingItems[0].item).toMatch(/Rice|shirts/i);
 

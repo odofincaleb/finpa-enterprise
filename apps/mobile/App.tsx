@@ -24,15 +24,18 @@ import { AuthScreen } from "./src/screens/AuthScreen";
 import { ActivatePinScreen } from "./src/screens/ActivatePinScreen";
 import { HomeScreen } from "./src/screens/HomeScreen";
 import { LedgerScreen } from "./src/screens/LedgerScreen";
+import { BudgetScreen } from "./src/screens/BudgetScreen";
 import { SummaryScreen } from "./src/screens/SummaryScreen";
 import { ReportsScreen } from "./src/screens/ReportsScreen";
 import { QuickTipsScreen } from "./src/screens/QuickTipsScreen";
 import { SettingsScreen } from "./src/screens/SettingsScreen";
 import { AdminPinsScreen } from "./src/screens/AdminPinsScreen";
+import { StaffScreen } from "./src/screens/StaffScreen";
 import { AddSaleScreen } from "./src/screens/AddSaleScreen";
 import { AddExpenseScreen } from "./src/screens/AddExpenseScreen";
 import { DebtorsScreen } from "./src/screens/DebtorsScreen";
 import { DebtorDetailScreen } from "./src/screens/DebtorDetailScreen";
+import { InventoryScreen } from "./src/screens/InventoryScreen";
 import type { RootStackParamList } from "./src/navigation/types";
 import { darkColors } from "./src/theme/colors";
 
@@ -66,7 +69,7 @@ class ErrorBoundary extends Component<
 }
 
 function RootNavigator() {
-  const { loading, token, subscriptionActive, isSuperAdmin } = useAuth();
+  const { loading, token, subscriptionActive, isSuperAdmin, profile } = useAuth();
   const { colors } = useTheme();
 
   if (loading) {
@@ -78,7 +81,10 @@ function RootNavigator() {
   }
 
   if (!token) return <AuthScreen />;
-  if (!subscriptionActive && !isSuperAdmin) return <ActivatePinScreen />;
+  // Only block with PIN gate when we have confirmed subscription data from the API.
+  // If profile is null (API failed / no cached snapshot), let the user through
+  // and show subscription banner in Settings instead of blocking them.
+  if (profile && !subscriptionActive && !isSuperAdmin) return <ActivatePinScreen />;
 
   return (
     <BusinessProvider>
@@ -90,16 +96,19 @@ function RootNavigator() {
       >
         <Stack.Screen name="Home" component={HomeScreen} />
         <Stack.Screen name="Ledger" component={LedgerScreen} />
+        <Stack.Screen name="Budget" component={BudgetScreen} />
         <Stack.Screen name="Summary" component={SummaryScreen} />
         <Stack.Screen name="Reports" component={ReportsScreen} />
         <Stack.Screen name="QuickTips" component={QuickTipsScreen} />
         <Stack.Screen name="AdminPins" component={AdminPinsScreen} />
+        <Stack.Screen name="Staff" component={StaffScreen} />
         <Stack.Screen name="Settings" component={SettingsScreen} />
         <Stack.Screen name="ActivatePin" component={ActivatePinScreen} />
         <Stack.Screen name="AddSale" component={AddSaleScreen} />
         <Stack.Screen name="AddExpense" component={AddExpenseScreen} />
         <Stack.Screen name="Debtors" component={DebtorsScreen} />
         <Stack.Screen name="DebtorDetail" component={DebtorDetailScreen} />
+        <Stack.Screen name="Inventory" component={InventoryScreen} />
       </Stack.Navigator>
     </BusinessProvider>
   );

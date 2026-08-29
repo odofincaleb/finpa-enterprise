@@ -13,6 +13,7 @@ import { useBusiness } from "../context/BusinessContext";
 import { useTheme } from "../context/ThemeContext";
 import { useBusinessChat } from "../hooks/useBusinessChat";
 import { formatMoney } from "../lib/currency";
+import { canRecordBusiness, canViewReports, roleLabel } from "../lib/permissions";
 import type { Debtor } from "../types";
 import type { ThemeColors } from "../theme/colors";
 import type { RootStackParamList } from "../navigation/types";
@@ -52,11 +53,13 @@ export function HomeScreen() {
   const navigation = useNavigation<NativeStackNavigationProp<RootStackParamList>>();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
-  const { profile } = useAuth();
+  const { profile, staffContext } = useAuth();
   const { dashboard, weekly, debtors, syncStatusLine, flushSyncQueue, business } = useBusiness();
   const { send, sending } = useBusinessChat();
   const [toast, setToast] = useState<{ ok: boolean; text: string } | null>(null);
   const currency = profile?.preferred_currency ?? "NGN";
+  const canRecord = canRecordBusiness(staffContext);
+  const reportsAllowed = canViewReports(staffContext);
   const openDebtors = sortOpenDebtors(debtors);
   const openTotal = openDebtors.reduce((sum, d) => sum + d.balance, 0);
   const profitColor = dashboard.estimatedProfit >= 0 ? colors.income : colors.danger;
@@ -78,6 +81,10 @@ export function HomeScreen() {
   }, [toast]);
 
   const onChat = async (message: string) => {
+    if (!canRecord) {
+      setToast({ ok: false, text: `${roleLabel(staffContext)} access is read-only for recording. Ask the owner to change your role.` });
+      return;
+    }
     const result = await send(message);
     setToast({ ok: result.ok, text: result.summary });
   };
@@ -121,6 +128,24 @@ export function HomeScreen() {
             </Pressable>
           ) : null}
 
+          <View style={styles.navGrid}>
+            <Pressable style={styles.navChip} onPress={() => navigation.navigate("Ledger")}>
+              <Text style={styles.navChipText}>📒 Ledger</Text>
+            </Pressable>
+            <Pressable style={styles.navChip} onPress={() => navigation.navigate("Budget")}>
+              <Text style={styles.navChipText}>💼 Budget</Text>
+            </Pressable>
+            <Pressable style={styles.navChip} onPress={() => navigation.navigate("Debtors")}>
+              <Text style={styles.navChipText}>👥 Debtors</Text>
+            </Pressable>
+            <Pressable style={styles.navChip} onPress={() => navigation.navigate("Inventory")}>
+              <Text style={styles.navChipText}>📦 Inventory</Text>
+            </Pressable>
+            <Pressable style={styles.navChip} onPress={() => navigation.navigate("Settings")}>
+              <Text style={styles.navChipText}>⚙️ Settings</Text>
+            </Pressable>
+          </View>
+
           <ChatInputBar
             embedded
             sending={sending}
@@ -155,17 +180,23 @@ export function HomeScreen() {
             </View>
           </View>
 
-          <View style={styles.actions}>
-            <Pressable style={styles.primary} onPress={() => navigation.navigate("AddSale")}>
-              <Text style={styles.primaryText}>💰 Record Sale</Text>
+          {canRecord ? (
+            <View style={styles.actions}>
+              <Pressable style={styles.primary} onPress={() => navigation.navigate("AddSale")}>
+                <Text style={styles.primaryText}>💰 Record Sale</Text>
+              </Pressable>
+              <Pressable style={styles.secondary} onPress={() => navigation.navigate("AddExpense")}>
+                <Text style={styles.secondaryText}>📊 Record Expense</Text>
+              </Pressable>
+            </View>
+          ) : (
+            <Text style={styles.empty}>{roleLabel(staffContext)} access is read-only. Recording is disabled.</Text>
+          )}
+          {reportsAllowed ? (
+            <Pressable style={styles.reportsBtn} onPress={() => navigation.navigate("Reports")}>
+              <Text style={styles.reportsText}>📊 Reports</Text>
             </Pressable>
-            <Pressable style={styles.secondary} onPress={() => navigation.navigate("AddExpense")}>
-              <Text style={styles.secondaryText}>📊 Record Expense</Text>
-            </Pressable>
-          </View>
-          <Pressable style={styles.reportsBtn} onPress={() => navigation.navigate("Reports")}>
-            <Text style={styles.reportsText}>📊 Reports</Text>
-          </Pressable>
+          ) : null}
 
           {openDebtors.length > 0 ? (
             <Pressable style={styles.alert} onPress={() => navigation.navigate("Debtors")}>
@@ -191,7 +222,11 @@ export function HomeScreen() {
             <Text style={styles.empty}>No sales or expenses yet. Try: Sold 5 shirts ₦75k POS</Text>
           ) : (
             dashboard.recentTransactions.map((item) => (
-              <View key={`${item.kind}-${item.id}`} style={styles.tx}>
+              <Pressable
+                key={`${item.kind}-${item.id}`}
+                style={styles.tx}
+                onPress={() => navigation.navigate("Ledger", { editKind: item.kind, editId: item.id })}
+              >
                 <View>
                   <Text style={styles.txTitle}>{item.title}</Text>
                   <Text style={styles.txMeta}>
@@ -207,7 +242,7 @@ export function HomeScreen() {
                   {item.kind === "sale" ? "+" : "-"}
                   {formatMoney(item.amount, currency)}
                 </Text>
-              </View>
+              </Pressable>
             ))
           )}
         </ScrollView>
@@ -240,6 +275,16 @@ function createStyles(c: ThemeColors) {
     biz: { color: c.mistMuted, fontFamily: "DMSans_500Medium", fontSize: 14 },
     subLine: { color: c.sageBright, fontFamily: "DMSans_400Regular", fontSize: 13 },
     sync: { color: c.sageBright, fontFamily: "DMSans_400Regular", fontSize: 13 },
+    navGrid: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
+    navChip: {
+      backgroundColor: c.warnBg,
+      borderColor: c.warnBorder,
+      borderWidth: 1,
+      borderRadius: 999,
+      paddingHorizontal: 12,
+      paddingVertical: 8,
+    },
+    navChipText: { color: c.mist, fontFamily: "DMSans_700Bold", fontSize: 12 },
     toast: {
       backgroundColor: c.warnBg,
       borderColor: c.warnBorder,

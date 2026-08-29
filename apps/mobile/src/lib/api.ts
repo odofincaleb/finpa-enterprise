@@ -8,15 +8,25 @@ import type {
   Expense,
   ExpenseCategory,
   ExportData,
+  InventoryItem,
+  InventoryItemWrite,
+  InventoryLowStockItem,
   MonthlyReport,
   Profile,
   ReportRange,
   Sale,
+  StaffContext,
+  StaffMember,
+  StaffRole,
+  StockMovement,
+  StockMovementWrite,
   WeeklyReport,
 } from "../types";
 import { showDevUi } from "./env";
 
-const API_URL = (process.env.EXPO_PUBLIC_API_URL || "http://localhost:3001").replace(
+const DEFAULT_API_URL = "https://finpa-business.fideantech.com";
+
+const API_URL = (process.env.EXPO_PUBLIC_API_URL || DEFAULT_API_URL).replace(
   /\/$/,
   "",
 );
@@ -110,6 +120,7 @@ export async function fetchMe(token: string) {
     profile: Profile;
     subscriptionActive: boolean;
     isSuperAdmin?: boolean;
+    staffContext?: StaffContext | null;
     currencies: CurrencyCode[];
   }>("/api/me", { token });
 }
@@ -212,6 +223,48 @@ export type ExpenseWrite = {
   client_id?: string | null;
 };
 
+
+export async function fetchStaffContext(token: string) {
+  return request<{ context: StaffContext | null }>("/api/business/staff/me", { token });
+}
+
+export async function fetchStaffMembers(token: string) {
+  return request<{ staff: StaffMember[] }>("/api/business/staff", { token });
+}
+
+export async function createStaffInviteApi(
+  token: string,
+  body: { email: string; display_name?: string | null; role: StaffRole },
+) {
+  return request<{ staff: StaffMember; email_status?: "sent" | "pending" | "failed" }>("/api/business/staff", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function acceptStaffInviteApi(token: string, invite_code: string) {
+  return request<{ context: StaffContext }>("/api/business/staff/accept", {
+    method: "POST",
+    token,
+    body: JSON.stringify({ invite_code }),
+  });
+}
+
+export async function revokeStaffApi(token: string, id: string) {
+  return request<{ ok: boolean }>(`/api/business/staff/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export async function resendStaffInviteApi(token: string, id: string) {
+  return request<{ ok: boolean; email_status?: "sent" | "pending" | "failed" }>(
+    `/api/business/staff/${encodeURIComponent(id)}/resend-email`,
+    { method: "POST", token },
+  );
+}
+
 export async function fetchBusinessProfile(token: string) {
   return request<{ profile: BusinessProfile | null }>("/api/business/profile", { token });
 }
@@ -249,6 +302,21 @@ export async function createSaleApi(token: string, body: SaleWrite) {
   });
 }
 
+export async function updateSaleApi(token: string, id: string, body: Partial<SaleWrite>) {
+  return request<{ sale: Sale }>(`/api/business/sales/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteSaleApi(token: string, id: string) {
+  return request<{ ok: boolean }>(`/api/business/sales/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
 export async function fetchExpenses(token: string) {
   return request<{ expenses: Expense[] }>("/api/business/expenses", { token });
 }
@@ -258,6 +326,21 @@ export async function createExpenseApi(token: string, body: ExpenseWrite) {
     method: "POST",
     token,
     body: JSON.stringify(body),
+  });
+}
+
+export async function updateExpenseApi(token: string, id: string, body: Partial<ExpenseWrite>) {
+  return request<{ expense: Expense }>(`/api/business/expenses/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteExpenseApi(token: string, id: string) {
+  return request<{ ok: boolean }>(`/api/business/expenses/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    token,
   });
 }
 
@@ -282,10 +365,35 @@ export async function createDebtorApi(
     notes?: string | null;
   },
 ) {
-  return request<{ debtor: Debtor }>("/api/business/debtors", {
+  return request<{ debtor: Debtor; sale?: Sale | null }>("/api/business/debtors", {
     method: "POST",
     token,
     body: JSON.stringify(body),
+  });
+}
+
+export type DebtorWrite = {
+  customer_name?: string;
+  phone?: string | null;
+  total_amount?: number;
+  amount_paid?: number;
+  due_date?: string | null;
+  notes?: string | null;
+  status?: "open" | "paid" | "partial";
+};
+
+export async function updateDebtorApi(token: string, id: string, body: DebtorWrite) {
+  return request<{ debtor: Debtor }>(`/api/business/debtors/${encodeURIComponent(id)}`, {
+    method: "PUT",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteDebtorApi(token: string, id: string) {
+  return request<{ ok: boolean }>(`/api/business/debtors/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    token,
   });
 }
 
@@ -294,6 +402,67 @@ export async function fetchDebtorDetail(token: string, id: string) {
     `/api/business/debtors/${encodeURIComponent(id)}`,
     { token },
   );
+}
+
+// ===== FINPA Enterprise M1: Inventory =====
+
+export async function fetchInventoryItems(token: string, opts: { search?: string; category?: string } = {}) {
+  const qs = new URLSearchParams();
+  if (opts.search) qs.set("search", opts.search);
+  if (opts.category) qs.set("category", opts.category);
+  const q = qs.toString();
+  return request<{ items: InventoryItem[] }>(`/api/business/inventory/items${q ? `?${q}` : ""}`, { token });
+}
+
+export async function createInventoryItemApi(token: string, body: InventoryItemWrite) {
+  return request<{ item: InventoryItem }>("/api/business/inventory/items", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateInventoryItemApi(token: string, id: string, body: Partial<InventoryItemWrite>) {
+  return request<{ item: InventoryItem }>(`/api/business/inventory/items/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteInventoryItemApi(token: string, id: string) {
+  return request<{ ok: boolean }>(`/api/business/inventory/items/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export async function receiveStockApi(
+  token: string,
+  body: { name: string; quantity: number; category?: string; unit?: string; cost_price?: number; selling_price?: number; reorder_level?: number; notes?: string | null },
+) {
+  return request<{ item: InventoryItem; received: number }>("/api/business/inventory/receive", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function applyStockMovementApi(token: string, body: StockMovementWrite) {
+  return request<{ item: InventoryItem }>("/api/business/inventory/movements", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function fetchStockMovements(token: string, itemId?: string) {
+  const qs = itemId ? `?item_id=${encodeURIComponent(itemId)}` : "";
+  return request<{ movements: StockMovement[] }>(`/api/business/inventory/movements${qs}`, { token });
+}
+
+export async function fetchLowStock(token: string) {
+  return request<{ items: InventoryLowStockItem[] }>("/api/business/inventory/items/low-stock", { token });
 }
 
 export async function addDebtorPaymentApi(

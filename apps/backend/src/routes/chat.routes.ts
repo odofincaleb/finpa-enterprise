@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { AuthedRequest, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canRecordBusiness, requireAuth, requireSubscription } from "../middleware/auth";
 import { chatExpenseLimiter } from "../middleware/rateLimit";
 import { extractBusinessChat } from "../services/openrouter";
 import {
@@ -12,6 +12,13 @@ import {
 } from "../services/database";
 import { AppError } from "../lib/errors";
 import { parseBusinessMessage } from "../lib/localParse";
+import {
+  pgApplyStockMovement,
+  pgCreateInventoryItem,
+  pgFindInventoryItemByName,
+  pgListInventoryItems,
+  pgListLowStockItems,
+} from "../services/pgStore";
 import type { CurrencyCode } from "../types/transaction";
 
 const router = Router();
@@ -116,6 +123,165 @@ async function handleChat(req: Parameters<typeof requireAuth>[0], res: import("e
     return;
   }
 
+  const currency = (profile.preferred_currency || "NGN") as CurrencyCode;
+
+  // ===== Inventory intents (deterministic, chat-first DNA) =====
+  // 1) Stock level query: "How many exercise books left?" / "What's my stock for rice?"
+  if (/\b(how many|how much|stock level|stock for|left in stock|in stock|what.*stock)\b/i.test(message)) {
+    const items = await pgListInventoryItems(userId, { search: message });
+    if (!items.length) {
+      res.json({
+        ok: true,
+        action: "inventory",
+        intent: "stock_query",
+        summary: "I don't have that item in inventory yet. Say 'Received 50 exercise books' to add stock, or tell me the item name.",
+        items: [],
+      });
+      return;
+    }
+    const lines = items.slice(0, 8).map(
+      (i) => `${i.name}: ${i.current_stock} ${i.unit}${i.reorder_level > 0 ? ` (reorder at ${i.reorder_level})` : ""}`,
+    );
+    const low = items.filter((i) => i.reorder_level > 0 && i.current_stock <= i.reorder_level);
+    res.json({
+      ok: true,
+      action: "inventory",
+      intent: "stock_query",
+      summary: `Stock: ${lines.join(" · ")}${low.length ? ` ⚠️ ${low.map((i) => i.name).join(", ")} need reordering` : ""}`,
+      items,
+    });
+    return;
+  }
+
+  // 2) Low-stock alerts: "What's low on stock?" / "low stock"
+  if (/\b(low stock|low on stock|reorder|almost out|what.*low)\b/i.test(message)) {
+    const low = await pgListLowStockItems(userId);
+    if (!low.length) {
+      res.json({
+        ok: true,
+        action: "inventory",
+        intent: "low_stock",
+        summary: "✅ No items are below their reorder level.",
+        items: [],
+      });
+      return;
+    }
+    res.json({
+      ok: true,
+      action: "inventory",
+      intent: "low_stock",
+      summary: `⚠️ Low stock: ${low.map((i) => `${i.name} (${i.current_stock} ${i.unit}, reorder ${i.reorder_level})`).join(" · ")}`,
+      items: low,
+    });
+    return;
+  }
+
+  // 3) Stock receive: "Received 50 exercise books" / "Receive 20 bags of rice"
+  if (/\b(received|receive|bought|restock|added)\s+(\d+(?:\.\d+)?)\s+(.+)\b/i.test(message)) {
+    const m = message.match(/\b(received|receive|bought|restock|added)\s+(\d+(?:\.\d+)?)\s+(.+)\b/i);
+    if (m) {
+      const qty = Number(m[2]);
+      const rawName = m[3].replace(/\b(from|for|today|this morning|now)\b.*$/i, "").trim();
+      if (qty > 0 && rawName) {
+        const existing = await pgFindInventoryItemByName(userId, rawName);
+        const item = existing ?? (await pgCreateInventoryItem(userId, { name: rawName }));
+        const updated = await pgApplyStockMovement(userId, {
+          item_id: item.id,
+          movement_type: "receive",
+          quantity: qty,
+          notes: message,
+        });
+        res.json({
+          ok: true,
+          action: "inventory",
+          intent: "receive",
+          summary: `Received ${qty} ${updated.unit} of ${updated.name}. New stock: ${updated.current_stock} ${updated.unit}.`,
+          item: updated,
+          received: qty,
+        });
+        return;
+      }
+    }
+  }
+
+  // AI-first: natural language understanding primary
+  let ai;
+  try {
+    ai = await extractBusinessChat(message, currency, categories);
+  } catch {
+    ai = null;
+  }
+
+  if (ai && ai.action !== "clarify") {
+    if (ai.action === "summary" || ai.intent === "summary") {
+      const dash = await getDashboard(userId, "today");
+      res.json({
+        ok: true,
+        action: "summary",
+        intent: "summary",
+        summary: ai.summary,
+        dashboard: dash,
+      });
+      return;
+    }
+
+    if (ai.intent === "debtor" && ai.debtor?.customer_name) {
+      const debtor = await createDebtor(userId, {
+        customer_name: ai.debtor.customer_name,
+        total_amount: ai.debtor.total_amount,
+        amount_paid: ai.debtor.amount_paid ?? 0,
+        notes: ai.debtor.notes ?? message,
+      });
+      res.json({ ok: true, action: "create", intent: "debtor", summary: ai.summary, debtor });
+      return;
+    } else if (ai.intent === "expense" || (ai.items[0]?.category && !/\bsold|sale\b/i.test(message))) {
+      const expenses = [];
+      for (const item of ai.items) {
+        expenses.push(
+          await createExpense(userId, {
+            amount: item.amount,
+            category: item.category || "Miscellaneous",
+            payment_method: methodOf(item.payment_method),
+            notes: item.notes || message,
+          }),
+        );
+      }
+      res.json({
+        ok: true,
+        action: "create",
+        intent: "expense",
+        summary: ai.summary,
+        expense: expenses[0] ?? null,
+        expenses,
+      });
+      return;
+    }
+
+    const sales = [];
+    for (const item of ai.items) {
+      sales.push(
+        await createSale(userId, {
+          amount: item.amount,
+          item_or_service: item.item_or_service || "Sale",
+          payment_method: methodOf(item.payment_method),
+          customer_name: item.customer_name ?? null,
+          quantity: item.quantity ?? 1,
+          notes: item.notes || message,
+        }),
+      );
+    }
+    res.json({
+      ok: true,
+      action: "create",
+      intent: "sale",
+      summary: ai.summary,
+      sale: sales[0] ?? null,
+      sales,
+    });
+    return;
+  }
+
+  // Fallback: local deterministic parser when AI is unavailable
   const local = parseBusinessMessage(message);
   if (local) {
     const created = await applyParsed(userId, local);
@@ -133,98 +299,14 @@ async function handleChat(req: Parameters<typeof requireAuth>[0], res: import("e
     return;
   }
 
-  const currency = (profile.preferred_currency || "NGN") as CurrencyCode;
-  let ai;
-  try {
-    ai = await extractBusinessChat(message, currency, categories);
-  } catch {
-    res.json({
-      ok: false,
-      action: "clarify",
-      summary: "I didn't understand that. Try: Sold 5 shirts ₦75k POS",
-    });
-    return;
-  }
-
-  if (ai.action === "summary" || ai.intent === "summary") {
-    const dash = await getDashboard(userId, "today");
-    res.json({
-      ok: true,
-      action: "summary",
-      intent: "summary",
-      summary: ai.summary,
-      dashboard: dash,
-    });
-    return;
-  }
-
-  if (ai.action === "clarify") {
-    res.json({
-      ok: false,
-      action: "clarify",
-      summary: ai.summary || "I didn't understand that. Try: Sold 5 shirts ₦75k POS",
-    });
-    return;
-  }
-
-  if (ai.intent === "debtor" && ai.debtor?.customer_name) {
-    const debtor = await createDebtor(userId, {
-      customer_name: ai.debtor.customer_name,
-      total_amount: ai.debtor.total_amount,
-      amount_paid: ai.debtor.amount_paid ?? 0,
-      notes: ai.debtor.notes ?? message,
-    });
-    res.json({ ok: true, action: "create", intent: "debtor", summary: ai.summary, debtor });
-    return;
-  }
-
-  if (ai.intent === "expense" || (ai.items[0]?.category && !/\bsold|sale\b/i.test(message))) {
-    const expenses = [];
-    for (const item of ai.items) {
-      expenses.push(
-        await createExpense(userId, {
-          amount: item.amount,
-          category: item.category || "Miscellaneous",
-          payment_method: methodOf(item.payment_method),
-          notes: item.notes || message,
-        }),
-      );
-    }
-    res.json({
-      ok: true,
-      action: "create",
-      intent: "expense",
-      summary: ai.summary,
-      expense: expenses[0] ?? null,
-      expenses,
-    });
-    return;
-  }
-
-  const sales = [];
-  for (const item of ai.items) {
-    sales.push(
-      await createSale(userId, {
-        amount: item.amount,
-        item_or_service: item.item_or_service || "Sale",
-        payment_method: methodOf(item.payment_method),
-        customer_name: item.customer_name ?? null,
-        quantity: item.quantity ?? 1,
-        notes: item.notes || message,
-      }),
-    );
-  }
   res.json({
-    ok: true,
-    action: "create",
-    intent: "sale",
-    summary: ai.summary,
-    sale: sales[0] ?? null,
-    sales,
+    ok: false,
+    action: "clarify",
+    summary: "I didn't understand that. Try: Sold 5 shirts ₦75k POS",
   });
 }
 
-router.post("/", chatExpenseLimiter, requireAuth, requireSubscription, async (req, res, next) => {
+router.post("/", chatExpenseLimiter, requireAuth, requireSubscription, canRecordBusiness, async (req, res, next) => {
   try {
     await handleChat(req, res);
   } catch (err) {

@@ -18,6 +18,7 @@ export type ErrorCode =
   | "PAYMENT_PRODUCT_MISMATCH"
   | "PAYMENT_AMOUNT_MISMATCH"
   | "PAYSTACK_SIGNATURE_INVALID"
+  | "STOCK_MOVEMENT_FAILED"
   | "INTERNAL";
 
 export class AppError extends Error {

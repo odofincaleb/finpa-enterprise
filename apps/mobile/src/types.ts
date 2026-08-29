@@ -35,6 +35,31 @@ export interface BusinessProfile {
   updated_at: string;
 }
 
+
+export type StaffRole = "manager" | "cashier" | "viewer";
+export type StaffStatus = "invited" | "active" | "revoked";
+
+export interface StaffMember {
+  id: string;
+  business_id: string;
+  user_id: string | null;
+  email: string;
+  display_name: string | null;
+  role: StaffRole;
+  status: StaffStatus;
+  invite_code: string;
+  invited_by: string;
+  accepted_at: string | null;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StaffContext {
+  business: BusinessProfile;
+  membership: StaffMember | null;
+  role: "owner" | StaffRole;
+}
+
 export interface Sale {
   id: string;
   business_id: string;
@@ -176,3 +201,68 @@ export type ExportData = {
   weekly?: WeeklyReport;
   monthly?: MonthlyReport;
 };
+
+export type StockMovementType = "receive" | "sold" | "adjust" | "transfer";
+
+export interface InventoryItem {
+  id: string;
+  business_id: string;
+  name: string;
+  category: string;
+  unit: string;
+  cost_price: number;
+  selling_price: number;
+  reorder_level: number;
+  current_stock: number;
+  branch_id: string | null;
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface StockMovement {
+  id: string;
+  business_id: string;
+  item_id: string;
+  movement_type: StockMovementType;
+  quantity: number;
+  unit_cost: number | null;
+  reference_type: string | null;
+  reference_id: string | null;
+  branch_from: string | null;
+  branch_to: string | null;
+  notes: string | null;
+  created_by: string;
+  created_at: string;
+}
+
+export interface InventoryItemWrite {
+  name: string;
+  category?: string;
+  unit?: string;
+  cost_price?: number;
+  selling_price?: number;
+  reorder_level?: number;
+  branch_id?: string | null;
+}
+
+export interface StockMovementWrite {
+  item_id: string;
+  movement_type: StockMovementType;
+  quantity: number;
+  unit_cost?: number | null;
+  reference_type?: string | null;
+  reference_id?: string | null;
+  notes?: string | null;
+}
+
+export interface InventoryLowStockItem {
+  id: string;
+  name: string;
+  category: string;
+  unit: string;
+  current_stock: number;
+  reorder_level: number;
+  shortfall: number;
+}
