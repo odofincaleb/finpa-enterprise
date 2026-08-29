@@ -9,6 +9,7 @@ import type { Profile, SubscriptionPeriod } from "../types/transaction";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
   type Branch,
+  type BranchComparisonRow,
   type BranchWrite,
   type BusinessProfile,
   type DashboardSummary,
@@ -22,6 +23,10 @@ import {
   type InventoryItem,
   type InventoryItemWrite,
   type InventoryLowStockItem,
+  type Invoice,
+  type InvoiceItem,
+  type InvoiceStatus,
+  type InvoiceWrite,
   type LedgerItem,
   type PoItem,
   type PurchaseOrder,
@@ -1775,4 +1780,209 @@ export async function pgReceivePoLine(
     line_qty_received: num(row.line_qty_received),
     item_stock: num(row.item_stock),
   };
+}
+
+
+// ====== FINPA Enterprise M5: Invoices ======
+
+function mapInvoice(row: Record<string, unknown>): Invoice {
+  const total = num(row.total_amount);
+  const paid = num(row.amount_paid);
+  let items: InvoiceItem[] = [];
+  try {
+    const raw = row.items;
+    if (typeof raw === "string") items = JSON.parse(raw);
+    else if (Array.isArray(raw)) items = raw as unknown as InvoiceItem[];
+  } catch {
+    items = [];
+  }
+  return {
+    id: String(row.id),
+    business_id: String(row.business_id),
+    invoice_number: String(row.invoice_number),
+    customer_name: String(row.customer_name),
+    customer_email: row.customer_email != null ? String(row.customer_email) : null,
+    customer_phone: row.customer_phone != null ? String(row.customer_phone) : null,
+    items,
+    total_amount: total,
+    amount_paid: paid,
+    balance: num(row.balance ?? total - paid),
+    status: (row.status as InvoiceStatus) || "draft",
+    invoice_date: isoOrNull(row.invoice_date)?.slice(0, 10) ?? new Date().toISOString().slice(0, 10),
+    due_date: row.due_date != null ? isoOrNull(row.due_date)?.slice(0, 10) ?? String(row.due_date).slice(0, 10) : null,
+    payment_terms: row.payment_terms != null ? String(row.payment_terms) : null,
+    notes: row.notes != null ? String(row.notes) : null,
+    sale_id: row.sale_id != null ? String(row.sale_id) : null,
+    pdf_url: row.pdf_url != null ? String(row.pdf_url) : null,
+    created_by: String(row.created_by),
+    created_at: iso(row.created_at),
+    updated_at: iso(row.updated_at),
+  };
+}
+
+export async function pgListInvoices(
+  userId: string,
+  opts: { status?: string; limit?: number } = {},
+): Promise<Invoice[]> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const params: unknown[] = [biz.id];
+  const clauses = ["business_id = $1"];
+  if (opts.status) {
+    params.push(opts.status);
+    clauses.push(`status = $${params.length}`);
+  }
+  params.push(Math.min(Math.max(opts.limit ?? 100, 1), 200));
+  const { rows } = await pool.query(
+    `SELECT *, (total_amount - amount_paid) AS balance FROM invoices
+     WHERE ${clauses.join(" AND ")}
+     ORDER BY invoice_date DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  return rows.map(mapInvoice);
+}
+
+export async function pgGetInvoice(userId: string, id: string): Promise<Invoice> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT *, (total_amount - amount_paid) AS balance FROM invoices WHERE id = $1 AND business_id = $2`,
+    [id, biz.id],
+  );
+  if (!rows[0]) throw new AppError(404, "NOT_FOUND", "Invoice not found");
+  return mapInvoice(rows[0]);
+}
+
+export async function pgCreateInvoice(userId: string, input: InvoiceWrite): Promise<Invoice> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const total = input.items.reduce((s, i) => s + (i.total ?? i.quantity * i.unit_price), 0);
+  const paid = input.amount_paid ?? 0;
+  const status: InvoiceStatus =
+    input.status ??
+    (paid >= total && total > 0 ? "paid" : paid > 0 ? "partial" : "sent");
+  const { rows } = await pool.query(
+    `INSERT INTO invoices (
+       business_id, invoice_number, customer_name, customer_email, customer_phone,
+       items, total_amount, amount_paid, status, invoice_date, due_date, payment_terms, notes, sale_id, created_by
+     ) VALUES (
+       $1, 'INV-' || EXTRACT(YEAR FROM now())::text || '-' || nextval('invoice_number_seq')::text,
+       $2,$3,$4,$5::jsonb,$6,$7,$8,COALESCE($9::date, CURRENT_DATE),$10::date,$11,$12,$13,$14
+     ) RETURNING *, (total_amount - amount_paid) AS balance`,
+    [
+      biz.id,
+      input.customer_name.trim(),
+      input.customer_email?.trim() || null,
+      input.customer_phone?.trim() || null,
+      JSON.stringify(input.items),
+      total,
+      paid,
+      status,
+      input.invoice_date ?? null,
+      input.due_date ?? null,
+      input.payment_terms?.trim() || null,
+      input.notes?.trim() || null,
+      input.sale_id ?? null,
+      userId,
+    ],
+  );
+  return mapInvoice(rows[0]);
+}
+
+export async function pgUpdateInvoice(
+  userId: string,
+  id: string,
+  patch: Partial<InvoiceWrite>,
+): Promise<Invoice> {
+  const current = await pgGetInvoice(userId, id);
+  const pool = getPool();
+  const items = patch.items ?? current.items;
+  const total = items.reduce((s, i) => s + (i.total ?? i.quantity * i.unit_price), 0);
+  const paid = patch.amount_paid ?? current.amount_paid;
+  const status: InvoiceStatus =
+    patch.status ??
+    (paid >= total && total > 0 ? "paid" : paid > 0 ? "partial" : current.status);
+  const { rows } = await pool.query(
+    `UPDATE invoices SET
+       customer_name = $3, customer_email = $4, customer_phone = $5,
+       items = $6::jsonb, total_amount = $7, amount_paid = $8, status = $9,
+       invoice_date = $10::date, due_date = $11::date, payment_terms = $12, notes = $13,
+       updated_at = now()
+     WHERE id = $1 AND business_id = $2
+     RETURNING *, (total_amount - amount_paid) AS balance`,
+    [
+      id,
+      current.business_id,
+      patch.customer_name?.trim() ?? current.customer_name,
+      patch.customer_email !== undefined ? (patch.customer_email?.trim() || null) : current.customer_email,
+      patch.customer_phone !== undefined ? (patch.customer_phone?.trim() || null) : current.customer_phone,
+      JSON.stringify(items),
+      total,
+      paid,
+      status,
+      patch.invoice_date ?? current.invoice_date,
+      patch.due_date !== undefined ? patch.due_date : current.due_date,
+      patch.payment_terms !== undefined ? (patch.payment_terms?.trim() || null) : current.payment_terms,
+      patch.notes !== undefined ? (patch.notes?.trim() || null) : current.notes,
+    ],
+  );
+  return mapInvoice(rows[0]);
+}
+
+export async function pgDeleteInvoice(userId: string, id: string): Promise<void> {
+  const current = await pgGetInvoice(userId, id);
+  const pool = getPool();
+  await pool.query(`DELETE FROM invoices WHERE id = $1 AND business_id = $2`, [id, current.business_id]);
+}
+
+export async function pgCreateInvoiceFromSale(userId: string, saleId: string): Promise<Invoice> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM invoice_from_sale($1,$2,$3)`,
+    [biz.id, saleId, userId],
+  );
+  const row = rows[0] ?? null;
+  if (!row) throw new AppError(400, "INVOICE_CREATE_FAILED", "Invoice creation failed");
+  const { rows: full } = await pool.query(
+    `SELECT *, (total_amount - amount_paid) AS balance FROM invoices WHERE id = $1`,
+    [row.id],
+  );
+  return mapInvoice(full[0]);
+}
+
+export async function pgBranchComparison(userId: string): Promise<BranchComparisonRow[]> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT
+       br.id AS branch_id, br.name AS branch_name,
+       COALESCE(s.sales, 0) AS sales,
+       COALESCE(e.expenses, 0) AS expenses,
+       COALESCE(s.sales, 0) - COALESCE(e.expenses, 0) AS profit,
+       COALESCE(s.sales_count, 0) AS sales_count
+     FROM branches br
+     LEFT JOIN (
+       SELECT branch_id, sum(amount) AS sales, count(*) AS sales_count
+       FROM sale_transactions WHERE business_id = $1
+       GROUP BY branch_id
+     ) s ON s.branch_id = br.id
+     LEFT JOIN (
+       SELECT branch_id, sum(amount) AS expenses
+       FROM expense_transactions WHERE business_id = $1
+       GROUP BY branch_id
+     ) e ON e.branch_id = br.id
+     WHERE br.business_id = $1
+     ORDER BY profit DESC`,
+    [biz.id],
+  );
+  return rows.map((row) => ({
+    branch_id: String(row.branch_id),
+    branch_name: String(row.branch_name),
+    sales: num(row.sales),
+    expenses: num(row.expenses),
+    profit: num(row.profit),
+    sales_count: num(row.sales_count),
+  }));
 }

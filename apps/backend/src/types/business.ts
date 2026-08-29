@@ -323,3 +323,58 @@ export interface PurchaseOrderWrite {
     branch_id?: string | null;
   }>;
 }
+
+export type InvoiceStatus = "draft" | "sent" | "paid" | "partial";
+
+export interface InvoiceItem {
+  description: string;
+  quantity: number;
+  unit_price: number;
+  total: number;
+}
+
+export interface Invoice {
+  id: string;
+  business_id: string;
+  invoice_number: string;
+  customer_name: string;
+  customer_email: string | null;
+  customer_phone: string | null;
+  items: InvoiceItem[];
+  total_amount: number;
+  amount_paid: number;
+  balance: number;
+  status: InvoiceStatus;
+  invoice_date: string;
+  due_date: string | null;
+  payment_terms: string | null;
+  notes: string | null;
+  sale_id: string | null;
+  pdf_url: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface InvoiceWrite {
+  customer_name: string;
+  customer_email?: string | null;
+  customer_phone?: string | null;
+  items: InvoiceItem[];
+  amount_paid?: number;
+  status?: InvoiceStatus;
+  invoice_date?: string | null;
+  due_date?: string | null;
+  payment_terms?: string | null;
+  notes?: string | null;
+  sale_id?: string | null;
+}
+
+export interface BranchComparisonRow {
+  branch_id: string;
+  branch_name: string;
+  sales: number;
+  expenses: number;
+  profit: number;
+  sales_count: number;
+}

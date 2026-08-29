@@ -13,6 +13,7 @@ const NAV = [
   { to: "/reports", label: "Reports", icon: "📈" },
   { to: "/suppliers", label: "Suppliers", icon: "🏭" },
   { to: "/purchase-orders", label: "Purchase Orders", icon: "📋" },
+  { to: "/invoices", label: "Invoices", icon: "🧾" },
 ];
 
 export function Layout() {

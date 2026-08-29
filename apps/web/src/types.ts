@@ -143,3 +143,36 @@ export interface PurchaseOrder {
   notes: string | null;
   items: PoItem[];
 }
+
+export type InvoiceStatus = "draft" | "sent" | "paid" | "partial";
+
+export interface InvoiceItem {
+  description: string;
+  quantity: number;
+  unit_price: number;
+  total: number;
+}
+
+export interface Invoice {
+  id: string;
+  invoice_number: string;
+  customer_name: string;
+  customer_email: string | null;
+  items: InvoiceItem[];
+  total_amount: number;
+  amount_paid: number;
+  balance: number;
+  status: InvoiceStatus;
+  invoice_date: string;
+  due_date: string | null;
+  notes: string | null;
+}
+
+export interface BranchComparisonRow {
+  branch_id: string;
+  branch_name: string;
+  sales: number;
+  expenses: number;
+  profit: number;
+  sales_count: number;
+}

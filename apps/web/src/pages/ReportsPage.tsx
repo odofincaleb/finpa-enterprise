@@ -1,7 +1,7 @@
 import React, { useCallback, useEffect, useState } from "react";
 import { useAuth } from "../context/AuthContext";
 import { api } from "../lib/api";
-import type { DailyReport, MonthlyReport, WeeklyReport } from "../types";
+import type { BranchComparisonRow, DailyReport, MonthlyReport, WeeklyReport } from "../types";
 import { fmt } from "../lib/format";
 import { tableStyle, tdStyle, thStyle } from "./SalesPage";
 
@@ -15,12 +15,16 @@ export function ReportsPage() {
   const [daily, setDaily] = useState<DailyReport | null>(null);
   const [weekly, setWeekly] = useState<WeeklyReport | null>(null);
   const [monthly, setMonthly] = useState<MonthlyReport | null>(null);
+  const [branchComparison, setBranchComparison] = useState<BranchComparisonRow[]>([]);
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     if (!token) return;
     setError(null);
     try {
+      api<{ branches: BranchComparisonRow[] }>("/api/business/invoices/branches", token)
+        .then((r) => setBranchComparison(r.branches))
+        .catch(() => setBranchComparison([]));
       if (range === "daily") {
         const r = await api<DailyReport>(`/api/business/reports/daily?date=${date}`, token);
         setDaily(r);
@@ -144,6 +148,34 @@ export function ReportsPage() {
       ) : null}
 
       {!daily && !weekly && !monthly && !error ? <div style={{ color: "#C9BCA2" }}>Loading…</div> : null}
+
+      {branchComparison.length > 0 ? (
+        <div style={{ marginTop: 24 }}>
+          <div style={{ fontSize: 16, fontWeight: 800, color: "#F2C14E", marginBottom: 10 }}>Branch comparison</div>
+          <table style={tableStyle}>
+            <thead>
+              <tr>
+                <th style={thStyle}>Branch</th>
+                <th style={thStyle} align="right">Sales</th>
+                <th style={thStyle} align="right">Expenses</th>
+                <th style={thStyle} align="right">Profit</th>
+                <th style={thStyle} align="right">Sales count</th>
+              </tr>
+            </thead>
+            <tbody>
+              {branchComparison.map((b) => (
+                <tr key={b.branch_id}>
+                  <td style={{ ...tdStyle, fontWeight: 700 }}>{b.branch_name}</td>
+                  <td style={{ ...tdStyle, textAlign: "right", color: "#23C987" }}>{fmt(b.sales)}</td>
+                  <td style={{ ...tdStyle, textAlign: "right", color: "#E26D5C" }}>{fmt(b.expenses)}</td>
+                  <td style={{ ...tdStyle, textAlign: "right", fontWeight: 800, color: b.profit >= 0 ? "#F2C14E" : "#E26D5C" }}>{fmt(b.profit)}</td>
+                  <td style={{ ...tdStyle, textAlign: "right" }}>{b.sales_count}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
     </div>
   );
 }

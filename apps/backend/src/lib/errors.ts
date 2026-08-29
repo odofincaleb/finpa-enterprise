@@ -22,6 +22,7 @@ export type ErrorCode =
   | "LAST_BRANCH"
   | "TRANSFER_FAILED"
   | "PO_RECEIVE_FAILED"
+  | "INVOICE_CREATE_FAILED"
   | "INTERNAL";
 
 export class AppError extends Error {
