@@ -257,3 +257,69 @@ export interface StockTransferResult {
   branch_from_qty: number;
   branch_to_qty: number;
 }
+
+export type PurchaseOrderStatus = "pending" | "partial" | "delivered";
+
+export interface Supplier {
+  id: string;
+  business_id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  payment_terms: string | null;
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SupplierWrite {
+  name: string;
+  phone?: string | null;
+  email?: string | null;
+  address?: string | null;
+  payment_terms?: string | null;
+  is_active?: boolean;
+}
+
+export interface PoItem {
+  id: string;
+  po_id: string;
+  item_id: string | null;
+  item_name: string;
+  quantity_ordered: number;
+  quantity_received: number;
+  unit_price: number;
+  branch_id: string | null;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  business_id: string;
+  po_number: string;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  status: PurchaseOrderStatus;
+  total_amount: number;
+  ordered_at: string;
+  expected_delivery: string | null;
+  delivered_at: string | null;
+  notes: string | null;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+  items: PoItem[];
+}
+
+export interface PurchaseOrderWrite {
+  supplier_id?: string | null;
+  expected_delivery?: string | null;
+  notes?: string | null;
+  items: Array<{
+    item_name: string;
+    quantity_ordered: number;
+    unit_price: number;
+    branch_id?: string | null;
+  }>;
+}

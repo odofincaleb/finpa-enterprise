@@ -21,6 +21,7 @@ export type ErrorCode =
   | "STOCK_MOVEMENT_FAILED"
   | "LAST_BRANCH"
   | "TRANSFER_FAILED"
+  | "PO_RECEIVE_FAILED"
   | "INTERNAL";
 
 export class AppError extends Error {

@@ -15,7 +15,10 @@ import { parseBusinessMessage } from "../lib/localParse";
 import {
   pgApplyStockMovement,
   pgCreateInventoryItem,
+  pgCreatePurchaseOrder,
+  pgCreateSupplier,
   pgFindInventoryItemByName,
+  pgFindSupplierByName,
   pgListInventoryItems,
   pgListLowStockItems,
 } from "../services/pgStore";
@@ -194,6 +197,40 @@ async function handleChat(req: Parameters<typeof requireAuth>[0], res: import("e
           summary: `Received ${qty} ${updated.unit} of ${updated.name}. New stock: ${updated.current_stock} ${updated.unit}.`,
           item: updated,
           received: qty,
+        });
+        return;
+      }
+    }
+  }
+
+  // 4) Purchase order: "Order 50 bags of rice from Dangote" / "Order 20 cartons of oil from Zenith"
+  if (/\b(order|buy from|purchase from)\s+(\d+(?:\.\d+)?)\s+(.+)\b/i.test(message)) {
+    const m = message.match(/\b(order|buy from|purchase from)\s+(\d+(?:\.\d+)?)\s+(.+)\b/i);
+    if (m) {
+      const qty = Number(m[2]);
+      const rest = m[3].trim();
+      // Split supplier: "50 bags of rice from Dangote" -> item "bags of rice", supplier "Dangote"
+      const fromMatch = rest.match(/^(.+?)\s+from\s+(.+)$/i);
+      const itemName = (fromMatch ? fromMatch[1] : rest).trim();
+      const supplierName = fromMatch ? fromMatch[2].trim() : null;
+      if (qty > 0 && itemName) {
+        let supplierId: string | null = null;
+        if (supplierName) {
+          let supplier = await pgFindSupplierByName(userId, supplierName);
+          if (!supplier) supplier = await pgCreateSupplier(userId, { name: supplierName });
+          supplierId = supplier.id;
+        }
+        const order = await pgCreatePurchaseOrder(userId, {
+          supplier_id: supplierId,
+          notes: message,
+          items: [{ item_name: itemName, quantity_ordered: qty, unit_price: 0 }],
+        });
+        res.json({
+          ok: true,
+          action: "purchase_order",
+          intent: "purchase_order",
+          summary: `📋 Created ${order.po_number}: ${qty} × ${itemName}${supplierName ? ` from ${supplierName}` : ""}. Status: pending.`,
+          purchaseOrder: order,
         });
         return;
       }

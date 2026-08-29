@@ -108,3 +108,38 @@ export interface MonthlyReport {
   topSellingItems: Array<{ item: string; quantity: number; revenue: number }>;
   topExpenseCategories: Array<{ category: string; total: number; pct: number }>;
 }
+
+export type PurchaseOrderStatus = "pending" | "partial" | "delivered";
+
+export interface Supplier {
+  id: string;
+  name: string;
+  phone: string | null;
+  email: string | null;
+  address: string | null;
+  payment_terms: string | null;
+  is_active: boolean;
+}
+
+export interface PoItem {
+  id: string;
+  item_name: string;
+  quantity_ordered: number;
+  quantity_received: number;
+  unit_price: number;
+  branch_id: string | null;
+}
+
+export interface PurchaseOrder {
+  id: string;
+  po_number: string;
+  supplier_id: string | null;
+  supplier_name: string | null;
+  status: PurchaseOrderStatus;
+  total_amount: number;
+  ordered_at: string;
+  expected_delivery: string | null;
+  delivered_at: string | null;
+  notes: string | null;
+  items: PoItem[];
+}

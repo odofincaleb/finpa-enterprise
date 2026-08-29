@@ -15,6 +15,7 @@ import chatRouter from "./routes/chat.routes";
 import reportsRouter, { exportRouter } from "./routes/reports.routes";
 import inventoryRouter from "./routes/inventory.routes";
 import branchesRouter from "./routes/branches.routes";
+import purchaseOrdersRouter from "./routes/purchaseOrders.routes";
 import { AppError } from "./lib/errors";
 import { hasSupabase } from "./lib/supabase";
 import { hasDatabase } from "./lib/pg";
@@ -67,6 +68,7 @@ export function createApp() {
   app.use("/api/business/export", exportRouter);
   app.use("/api/business/inventory", inventoryRouter);
   app.use("/api/business/branches", branchesRouter);
+  app.use("/api/business/purchase-orders", purchaseOrdersRouter);
   app.use("/api", aiRoutes);
 
   app.use(

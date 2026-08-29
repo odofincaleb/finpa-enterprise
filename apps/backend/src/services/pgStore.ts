@@ -23,6 +23,10 @@ import {
   type InventoryItemWrite,
   type InventoryLowStockItem,
   type LedgerItem,
+  type PoItem,
+  type PurchaseOrder,
+  type PurchaseOrderStatus,
+  type PurchaseOrderWrite,
   type StaffContext,
   type StaffMember,
   type StaffRole,
@@ -32,6 +36,8 @@ import {
   type StockMovementType,
   type StockMovementWrite,
   type StockTransferResult,
+  type Supplier,
+  type SupplierWrite,
 } from "../types/business";
 import type { AdminPin, PinSale } from "../types/pins";
 
@@ -1523,5 +1529,250 @@ export async function pgTransferStock(
     item_id: String(row.item_id),
     branch_from_qty: num(row.branch_from_qty),
     branch_to_qty: num(row.branch_to_qty),
+  };
+}
+
+
+// ====== FINPA Enterprise M4: Suppliers & Purchase Orders ======
+
+function mapSupplier(row: Record<string, unknown>): Supplier {
+  return {
+    id: String(row.id),
+    business_id: String(row.business_id),
+    name: String(row.name),
+    phone: row.phone != null ? String(row.phone) : null,
+    email: row.email != null ? String(row.email) : null,
+    address: row.address != null ? String(row.address) : null,
+    payment_terms: row.payment_terms != null ? String(row.payment_terms) : null,
+    is_active: Boolean(row.is_active),
+    created_by: String(row.created_by),
+    created_at: iso(row.created_at),
+    updated_at: iso(row.updated_at),
+  };
+}
+
+function mapPoItem(row: Record<string, unknown>): PoItem {
+  return {
+    id: String(row.id),
+    po_id: String(row.po_id),
+    item_id: row.item_id != null ? String(row.item_id) : null,
+    item_name: String(row.item_name),
+    quantity_ordered: num(row.quantity_ordered),
+    quantity_received: num(row.quantity_received),
+    unit_price: num(row.unit_price),
+    branch_id: row.branch_id != null ? String(row.branch_id) : null,
+  };
+}
+
+function mapPurchaseOrder(row: Record<string, unknown>, items: PoItem[]): PurchaseOrder {
+  return {
+    id: String(row.id),
+    business_id: String(row.business_id),
+    po_number: String(row.po_number),
+    supplier_id: row.supplier_id != null ? String(row.supplier_id) : null,
+    supplier_name: row.supplier_name != null ? String(row.supplier_name) : null,
+    status: (row.status as PurchaseOrderStatus) || "pending",
+    total_amount: num(row.total_amount),
+    ordered_at: iso(row.ordered_at),
+    expected_delivery: row.expected_delivery != null ? String(row.expected_delivery).slice(0, 10) : null,
+    delivered_at: row.delivered_at != null ? iso(row.delivered_at) : null,
+    notes: row.notes != null ? String(row.notes) : null,
+    created_by: String(row.created_by),
+    created_at: iso(row.created_at),
+    updated_at: iso(row.updated_at),
+    items,
+  };
+}
+
+export async function pgListSuppliers(userId: string, opts: { includeInactive?: boolean } = {}): Promise<Supplier[]> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const params: unknown[] = [biz.id];
+  let sql = `SELECT * FROM suppliers WHERE business_id = $1`;
+  if (!opts.includeInactive) {
+    params.push(true);
+    sql += ` AND is_active = $${params.length}`;
+  }
+  sql += ` ORDER BY lower(name) ASC`;
+  const { rows } = await pool.query(sql, params);
+  return rows.map(mapSupplier);
+}
+
+export async function pgGetSupplier(userId: string, id: string): Promise<Supplier> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM suppliers WHERE id = $1 AND business_id = $2`,
+    [id, biz.id],
+  );
+  if (!rows[0]) throw new AppError(404, "NOT_FOUND", "Supplier not found");
+  return mapSupplier(rows[0]);
+}
+
+export async function pgCreateSupplier(userId: string, input: SupplierWrite): Promise<Supplier> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `INSERT INTO suppliers (business_id, name, phone, email, address, payment_terms, is_active, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6,$7,$8) RETURNING *`,
+    [
+      biz.id,
+      input.name.trim(),
+      input.phone?.trim() || null,
+      input.email?.trim() || null,
+      input.address?.trim() || null,
+      input.payment_terms?.trim() || null,
+      input.is_active ?? true,
+      userId,
+    ],
+  );
+  return mapSupplier(rows[0]);
+}
+
+export async function pgUpdateSupplier(
+  userId: string,
+  id: string,
+  patch: Partial<SupplierWrite>,
+): Promise<Supplier> {
+  const current = await pgGetSupplier(userId, id);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `UPDATE suppliers SET
+       name = $3, phone = $4, email = $5, address = $6, payment_terms = $7, is_active = $8, updated_at = now()
+     WHERE id = $1 AND business_id = $2
+     RETURNING *`,
+    [
+      id,
+      current.business_id,
+      patch.name?.trim() ?? current.name,
+      patch.phone !== undefined ? (patch.phone?.trim() || null) : current.phone,
+      patch.email !== undefined ? (patch.email?.trim() || null) : current.email,
+      patch.address !== undefined ? (patch.address?.trim() || null) : current.address,
+      patch.payment_terms !== undefined ? (patch.payment_terms?.trim() || null) : current.payment_terms,
+      patch.is_active ?? current.is_active,
+    ],
+  );
+  return mapSupplier(rows[0]);
+}
+
+export async function pgDeleteSupplier(userId: string, id: string): Promise<void> {
+  const current = await pgGetSupplier(userId, id);
+  const pool = getPool();
+  await pool.query(`DELETE FROM suppliers WHERE id = $1 AND business_id = $2`, [
+    id,
+    current.business_id,
+  ]);
+}
+
+export async function pgFindSupplierByName(userId: string, name: string): Promise<Supplier | null> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM suppliers WHERE business_id = $1 AND lower(name) = lower($2) LIMIT 1`,
+    [biz.id, name.trim()],
+  );
+  return rows[0] ? mapSupplier(rows[0]) : null;
+}
+
+export async function pgCreatePurchaseOrder(
+  userId: string,
+  input: PurchaseOrderWrite,
+): Promise<PurchaseOrder> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const poNumber = `PO-${new Date().getFullYear()}-${String((await pool.query(`SELECT nextval('po_number_seq') AS n`)).rows[0].n)}`;
+  const { rows: poRows } = await pool.query(
+    `INSERT INTO purchase_orders (business_id, po_number, supplier_id, status, ordered_at, expected_delivery, notes, created_by)
+     VALUES ($1,$2,$3,'pending',now(),$4::date,$5,$6) RETURNING *`,
+    [biz.id, poNumber, input.supplier_id ?? null, input.expected_delivery ?? null, input.notes ?? null, userId],
+  );
+  const po = poRows[0];
+  for (const item of input.items) {
+    await pool.query(
+      `INSERT INTO po_items (po_id, item_id, item_name, quantity_ordered, quantity_received, unit_price, branch_id)
+       VALUES ($1, (SELECT id FROM inventory_items WHERE business_id = $2 AND lower(name) = lower($3) LIMIT 1), $3, $4, 0, $5, $6)`,
+      [po.id, biz.id, item.item_name.trim(), item.quantity_ordered, item.unit_price, item.branch_id ?? null],
+    );
+  }
+  await pool.query(
+    `UPDATE purchase_orders SET total_amount = (SELECT COALESCE(sum(quantity_ordered * unit_price),0) FROM po_items WHERE po_id = $1) WHERE id = $1`,
+    [po.id],
+  );
+  return pgGetPurchaseOrder(userId, po.id);
+}
+
+export async function pgGetPurchaseOrder(userId: string, id: string): Promise<PurchaseOrder> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT po.*, s.name AS supplier_name
+     FROM purchase_orders po
+     LEFT JOIN suppliers s ON s.id = po.supplier_id
+     WHERE po.id = $1 AND po.business_id = $2`,
+    [id, biz.id],
+  );
+  if (!rows[0]) throw new AppError(404, "NOT_FOUND", "Purchase order not found");
+  const { rows: itemRows } = await pool.query(
+    `SELECT * FROM po_items WHERE po_id = $1 ORDER BY id ASC`,
+    [id],
+  );
+  return mapPurchaseOrder(rows[0], itemRows.map(mapPoItem));
+}
+
+export async function pgListPurchaseOrders(
+  userId: string,
+  opts: { status?: string; supplier_id?: string; limit?: number } = {},
+): Promise<PurchaseOrder[]> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const params: unknown[] = [biz.id];
+  const clauses = ["po.business_id = $1"];
+  if (opts.status) {
+    params.push(opts.status);
+    clauses.push(`po.status = $${params.length}`);
+  }
+  if (opts.supplier_id) {
+    params.push(opts.supplier_id);
+    clauses.push(`po.supplier_id = $${params.length}`);
+  }
+  params.push(Math.min(Math.max(opts.limit ?? 100, 1), 200));
+  const { rows } = await pool.query(
+    `SELECT po.*, s.name AS supplier_name
+     FROM purchase_orders po
+     LEFT JOIN suppliers s ON s.id = po.supplier_id
+     WHERE ${clauses.join(" AND ")}
+     ORDER BY po.ordered_at DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  const result: PurchaseOrder[] = [];
+  for (const row of rows) {
+    const { rows: itemRows } = await pool.query(
+      `SELECT * FROM po_items WHERE po_id = $1 ORDER BY id ASC`,
+      [row.id],
+    );
+    result.push(mapPurchaseOrder(row, itemRows.map(mapPoItem)));
+  }
+  return result;
+}
+
+export async function pgReceivePoLine(
+  userId: string,
+  poId: string,
+  poItemId: string,
+  quantity: number,
+): Promise<{ po_status: string; line_qty_received: number; item_stock: number }> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM receive_po_line($1,$2,$3,$4,$5)`,
+    [biz.id, poId, poItemId, quantity, userId],
+  );
+  const row = rows[0] ?? null;
+  if (!row) throw new AppError(400, "PO_RECEIVE_FAILED", "Purchase order receive failed");
+  return {
+    po_status: String(row.po_status),
+    line_qty_received: num(row.line_qty_received),
+    item_stock: num(row.item_stock),
   };
 }
