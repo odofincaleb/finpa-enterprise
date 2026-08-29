@@ -27,8 +27,11 @@ export type ThemeColors = {
   chipActiveBg: string;
 };
 
-export const darkColors: ThemeColors = {
-  // FINPA Business: espresso/charcoal + amber/gold + emerald accents.
+export const APP_TIER: "business" | "enterprise" =
+  process.env.EXPO_PUBLIC_APP_TIER === "enterprise" ? "enterprise" : "business";
+
+// FINPA Business: espresso/charcoal + amber/gold + emerald accents.
+const businessDark: ThemeColors = {
   ink: "#130F0A",
   inkSoft: "#1E1710",
   inkCard: "#251C12",
@@ -54,8 +57,36 @@ export const darkColors: ThemeColors = {
   chipActiveBg: "rgba(242,193,78,0.22)",
 };
 
-/** Soft mint-paper light theme — sage accents, dark ink text (not purple/cream defaults). */
-export const lightColors: ThemeColors = {
+// FINPA Enterprise: deep emerald/forest ink + white + indigo/violet accents
+// (identity distinct from Business charcoal/amber and FINPA navy/teal).
+const enterpriseDark: ThemeColors = {
+  ink: "#07130E",
+  inkSoft: "#0E1F16",
+  inkCard: "#14291D",
+  mist: "#F3FFF9",
+  mistMuted: "#A9C7B7",
+  sage: "#34D399",
+  sageBright: "#5EEAD4",
+  teal: "#2DD4BF",
+  tealSoft: "#14B8A6",
+  danger: "#F87171",
+  income: "#4ADE80",
+  line: "rgba(94,234,212,0.18)",
+  overlay: "rgba(7,19,14,0.78)",
+  gradient: ["#0B2E1E", "#07130E", "#050C08"],
+  statusBar: "light",
+  iconBtnBg: "rgba(94,234,212,0.14)",
+  modeActive: "rgba(52,211,153,0.26)",
+  warnBg: "rgba(52,211,153,0.12)",
+  warnBorder: "rgba(52,211,153,0.38)",
+  overBg: "rgba(248,113,113,0.14)",
+  overBorder: "rgba(248,113,113,0.4)",
+  trackBg: "rgba(243,255,249,0.09)",
+  chipActiveBg: "rgba(52,211,153,0.24)",
+};
+
+// Soft mint-paper light theme — sage accents, dark ink text.
+const businessLight: ThemeColors = {
   ink: "#FFF8E8",
   inkSoft: "#F6E7C8",
   inkCard: "#FFFFFF",
@@ -80,6 +111,36 @@ export const lightColors: ThemeColors = {
   trackBg: "rgba(33,23,11,0.08)",
   chipActiveBg: "rgba(180,122,16,0.14)",
 };
+
+// Enterprise light: cool mint paper with emerald text.
+const enterpriseLight: ThemeColors = {
+  ink: "#F4FBF7",
+  inkSoft: "#DCEFE4",
+  inkCard: "#FFFFFF",
+  mist: "#0C2B1C",
+  mistMuted: "#3E6A53",
+  sage: "#0F8F65",
+  sageBright: "#0A7A53",
+  teal: "#0F766E",
+  tealSoft: "#0D9488",
+  danger: "#B84635",
+  income: "#087A53",
+  line: "rgba(12,43,28,0.12)",
+  overlay: "rgba(244,251,247,0.9)",
+  gradient: ["#DFF3E7", "#F4FBF7", "#D6EADF"],
+  statusBar: "dark",
+  iconBtnBg: "rgba(15,143,101,0.1)",
+  modeActive: "rgba(15,143,101,0.16)",
+  warnBg: "rgba(15,143,101,0.09)",
+  warnBorder: "rgba(15,143,101,0.24)",
+  overBg: "rgba(184,70,53,0.1)",
+  overBorder: "rgba(184,70,53,0.28)",
+  trackBg: "rgba(12,43,28,0.08)",
+  chipActiveBg: "rgba(15,143,101,0.14)",
+};
+
+export const darkColors: ThemeColors = APP_TIER === "enterprise" ? enterpriseDark : businessDark;
+export const lightColors: ThemeColors = APP_TIER === "enterprise" ? enterpriseLight : businessLight;
 
 /** @deprecated Prefer useTheme().colors — kept as dark default for boot screens */
 export const colors = darkColors;

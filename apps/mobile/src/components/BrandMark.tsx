@@ -1,7 +1,7 @@
 import React, { useMemo } from "react";
 import { Image, StyleSheet, Text, View, type ImageStyle, type StyleProp, type ViewStyle } from "react-native";
 import { useTheme } from "../context/ThemeContext";
-import type { ThemeColors } from "../theme/colors";
+import { APP_TIER, type ThemeColors } from "../theme/colors";
 
 const logo = require("../../assets/logo.jpg");
 
@@ -13,7 +13,7 @@ type Props = {
   imageStyle?: StyleProp<ImageStyle>;
 };
 
-/** FINPA Business logo (includes wordmark in the artwork). Optional tagline beside/under. */
+/** FINPA logo (includes wordmark in the artwork). Optional tagline beside/under. */
 export function BrandMark({
   size = 56,
   showWordmark = false,
@@ -23,6 +23,8 @@ export function BrandMark({
 }: Props) {
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const isEnterprise = APP_TIER === "enterprise";
+  const brandSub = isEnterprise ? "Enterprise" : "Business";
 
   return (
     <View style={[styles.wrap, style]}>
@@ -37,14 +39,14 @@ export function BrandMark({
           imageStyle,
         ]}
         resizeMode="cover"
-        accessibilityLabel="FINPA Business"
+        accessibilityLabel={isEnterprise ? "FINPA Enterprise" : "FINPA Business"}
       />
       {showWordmark || tagline ? (
         <View style={styles.textCol}>
           {showWordmark ? (
             <View>
               <Text style={styles.brand}>FINPA</Text>
-              <Text style={styles.brandSub}>Business</Text>
+              <Text style={styles.brandSub}>{brandSub}</Text>
             </View>
           ) : null}
           {tagline ? <Text style={styles.tagline}>{tagline}</Text> : null}

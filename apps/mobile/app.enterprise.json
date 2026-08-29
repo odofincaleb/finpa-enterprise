@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "FINPA Enterprise",
+    "slug": "finpa-enterprise",
+    "scheme": "finpa-enterprise",
+    "version": "1.0.0",
+    "orientation": "portrait",
+    "icon": "./assets-enterprise/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#0B1A14",
+    "androidNavigationBar": {
+      "backgroundColor": "#0B1A14",
+      "barStyle": "light-content"
+    },
+    "newArchEnabled": false,
+    "splash": {
+      "image": "./assets-enterprise/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#0B1A14"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.finpa.enterprise.mobile",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "FINPA Enterprise uses speech recognition so you can speak sales and expenses into chat.",
+        "NSMicrophoneUsageDescription": "FINPA Enterprise uses the microphone so you can speak sales and expenses into chat."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#0F8F65",
+        "foregroundImage": "./assets-enterprise/android-icon-foreground.png",
+        "backgroundImage": "./assets-enterprise/android-icon-background.png",
+        "monochromeImage": "./assets-enterprise/android-icon-monochrome.png"
+      },
+      "package": "com.finpa.enterprise.mobile",
+      "versionCode": 1,
+      "usesCleartextTraffic": true,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets-enterprise/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-sharing",
+      "expo-system-ui",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow FINPA Enterprise to use the microphone so you can speak sales and expenses.",
+          "speechRecognitionPermission": "Allow FINPA Enterprise to use speech recognition so you can speak sales and expenses.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "27ececca-301b-45e5-afcd-56bbaaed77f5"
+      }
+    },
+    "owner": "fiddyboss"
+  }
+}

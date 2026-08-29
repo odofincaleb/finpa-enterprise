@@ -298,7 +298,7 @@ async function deliverPinEmail(sale: PinSale): Promise<"sent" | "pending" | "fai
       body: JSON.stringify({
         product: BUSINESS_PRODUCT,
         to: sale.buyer_email,
-        subject: "Your FINPA Business activation PIN",
+        subject: sale.tier === "enterprise" ? "Your FINPA Enterprise activation PIN" : "Your FINPA Business activation PIN",
         pin: sale.pin_code,
         plan_id: sale.plan_id,
         period: sale.period,
@@ -308,11 +308,17 @@ async function deliverPinEmail(sale: PinSale): Promise<"sent" | "pending" | "fai
         reference: sale.paystack_reference,
         buyer_name: sale.buyer_name,
         apk_download_url:
-          process.env.FINPA_BUSINESS_APK_URL ||
-          "https://finpa-business.fideantech.com/apk/FINPA-Business-v1.0.10.apk",
+          sale.tier === "enterprise"
+            ? process.env.FINPA_ENTERPRISE_APK_URL ||
+              "https://finpa-business.fideantech.com/apk/FINPA-Enterprise-v1.0.0.apk"
+            : process.env.FINPA_BUSINESS_APK_URL ||
+              "https://finpa-business.fideantech.com/apk/FINPA-Business-v1.0.10.apk",
         sales_page_url:
-          process.env.FINPA_BUSINESS_SALES_PAGE_URL ||
-          "https://fideantech.com/finpa-business/",
+          sale.tier === "enterprise"
+            ? process.env.FINPA_ENTERPRISE_SALES_PAGE_URL ||
+              "https://finpa-business.fideantech.com/portal/#/plans"
+            : process.env.FINPA_BUSINESS_SALES_PAGE_URL ||
+              "https://fideantech.com/finpa-business/",
         webhook_secret: emailSecret || undefined,
       }),
     });
