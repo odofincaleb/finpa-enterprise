@@ -12,3 +12,7 @@ apps/mobile/.env
 # Local signing secrets — never commit
 apps/mobile/credentials.json
 apps/mobile/finpa-business.keystore
+
+# build artifacts
+apps/web/tsconfig.tsbuildinfo
+apps/web/dist/
