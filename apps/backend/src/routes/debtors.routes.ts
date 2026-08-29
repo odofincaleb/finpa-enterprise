@@ -1,13 +1,17 @@
 import { Router } from "express";
 import { z } from "zod";
-import { AuthedRequest, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canManageBusinessRecords, canRecordBusiness, canViewBusiness, requireAuth, requireSubscription } from "../middleware/auth";
 import { AppError } from "../lib/errors";
 import {
   addDebtorPayment,
+  createSale,
   createDebtor,
+  deleteSale,
   deleteDebtor,
   getDebtorWithPayments,
   listDebtors,
+  listSales,
+  updateSale,
   updateDebtor,
 } from "../services/database";
 
@@ -27,19 +31,36 @@ const paymentSchema = z.object({
   note: z.string().max(300).optional().nullable(),
 });
 
-router.post("/", requireAuth, requireSubscription, async (req, res, next) => {
+async function findLinkedDebtorSale(userId: string, debtorId: string) {
+  const sales = await listSales(userId, { limit: 500 });
+  return sales.find((sale) => sale.client_id === debtorId || sale.notes === `Linked debtor: ${debtorId}`) ?? null;
+}
+
+router.post("/", requireAuth, requireSubscription, canRecordBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = writeSchema.safeParse(req.body);
     if (!parsed.success) throw new AppError(400, "VALIDATION_ERROR", "Invalid debtor");
     const debtor = await createDebtor(userId, parsed.data);
-    res.status(201).json({ debtor });
+    // A debtor record is a credit sale: count the original amount as income/ledger.
+    const sale = parsed.data.total_amount > 0
+      ? await createSale(userId, {
+          amount: parsed.data.total_amount,
+          item_or_service: parsed.data.notes || `Credit sale to ${parsed.data.customer_name}`,
+          payment_method: "credit",
+          customer_name: parsed.data.customer_name,
+          quantity: 1,
+          notes: `Linked debtor: ${debtor.id}`,
+          client_id: debtor.id,
+        })
+      : null;
+    res.status(201).json({ debtor, sale });
   } catch (err) {
     next(err);
   }
 });
 
-router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const status =
@@ -53,7 +74,7 @@ router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.get("/:id", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/:id", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const result = await getDebtorWithPayments(userId, req.params.id);
@@ -63,7 +84,7 @@ router.get("/:id", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.put("/:id", requireAuth, requireSubscription, async (req, res, next) => {
+router.put("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = writeSchema.partial().extend({
@@ -71,13 +92,24 @@ router.put("/:id", requireAuth, requireSubscription, async (req, res, next) => {
     }).safeParse(req.body);
     if (!parsed.success) throw new AppError(400, "VALIDATION_ERROR", "Invalid debtor update");
     const debtor = await updateDebtor(userId, req.params.id, parsed.data);
+    const linkedSale = await findLinkedDebtorSale(userId, req.params.id);
+    if (linkedSale) {
+      await updateSale(userId, linkedSale.id, {
+        amount: debtor.total_amount,
+        item_or_service: debtor.notes || `Credit sale to ${debtor.customer_name}`,
+        payment_method: "credit",
+        customer_name: debtor.customer_name,
+        notes: `Linked debtor: ${debtor.id}`,
+        client_id: debtor.id,
+      });
+    }
     res.json({ debtor });
   } catch (err) {
     next(err);
   }
 });
 
-router.post("/:id/payments", requireAuth, requireSubscription, async (req, res, next) => {
+router.post("/:id/payments", requireAuth, requireSubscription, canRecordBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = paymentSchema.safeParse(req.body);
@@ -94,10 +126,12 @@ router.post("/:id/payments", requireAuth, requireSubscription, async (req, res, 
   }
 });
 
-router.delete("/:id", requireAuth, requireSubscription, async (req, res, next) => {
+router.delete("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
+    const linkedSale = await findLinkedDebtorSale(userId, req.params.id);
     await deleteDebtor(userId, req.params.id);
+    if (linkedSale) await deleteSale(userId, linkedSale.id);
     res.json({ ok: true });
   } catch (err) {
     next(err);

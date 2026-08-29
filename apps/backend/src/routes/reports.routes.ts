@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { AuthedRequest, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canViewReports, requireAuth, requireSubscription } from "../middleware/auth";
 import { AppError } from "../lib/errors";
 import {
   getDailyReport,
@@ -18,7 +18,7 @@ function asExportType(raw: unknown): ExportType {
   throw new AppError(400, "VALIDATION_ERROR", "type must be daily, weekly, or monthly");
 }
 
-router.get("/daily", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/daily", requireAuth, requireSubscription, canViewReports, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const date = resolveReportDate(typeof req.query.date === "string" ? req.query.date : undefined);
@@ -28,7 +28,7 @@ router.get("/daily", requireAuth, requireSubscription, async (req, res, next) =>
   }
 });
 
-router.get("/weekly", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/weekly", requireAuth, requireSubscription, canViewReports, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const end = resolveReportDate(
@@ -44,7 +44,7 @@ router.get("/weekly", requireAuth, requireSubscription, async (req, res, next) =
   }
 });
 
-router.get("/monthly", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/monthly", requireAuth, requireSubscription, canViewReports, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const { year, month } = resolveMonth(
@@ -68,7 +68,7 @@ export default router;
 
 export const exportRouter = Router();
 
-exportRouter.get("/csv", requireAuth, requireSubscription, async (req, res, next) => {
+exportRouter.get("/csv", requireAuth, requireSubscription, canViewReports, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const type = asExportType(req.query.type ?? "daily");
@@ -88,7 +88,7 @@ exportRouter.get("/csv", requireAuth, requireSubscription, async (req, res, next
   }
 });
 
-exportRouter.get("/data", requireAuth, requireSubscription, async (req, res, next) => {
+exportRouter.get("/data", requireAuth, requireSubscription, canViewReports, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const type = asExportType(req.query.type ?? "daily");

@@ -1,10 +1,10 @@
 import { Router } from "express";
-import { AuthedRequest, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canViewBusiness, requireAuth, requireSubscription } from "../middleware/auth";
 import { getDashboard } from "../services/database";
 
 const router = Router();
 
-router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const dashboard = await getDashboard(userId, "today");
@@ -14,7 +14,7 @@ router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.get("/weekly", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/weekly", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const dashboard = await getDashboard(userId, "weekly");
@@ -24,7 +24,7 @@ router.get("/weekly", requireAuth, requireSubscription, async (req, res, next) =
   }
 });
 
-router.get("/monthly", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/monthly", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const dashboard = await getDashboard(userId, "monthly");

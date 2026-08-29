@@ -26,13 +26,13 @@ export type BusinessParseResult = {
 
 const EXPENSE_CATEGORIES: { re: RegExp; name: string }[] = [
   { re: /\brent\b/i, name: "Rent" },
-  { re: /\b(electricity|utility|utilities|light|power|nepa|phcn)\b/i, name: "Utilities" },
+  { re: /\b(electricity|utility|utilities|light|power|nepa|phcn|bill|bills)\b/i, name: "Utilities" },
   { re: /\b(salary|salaries|wages|staff|payroll)\b/i, name: "Salaries" },
-  { re: /\b(inventory|stock|tomato|tomatoes|goods|supplies|bought)\b/i, name: "Inventory" },
-  { re: /\b(transport|fuel|petrol|diesel|delivery)\b/i, name: "Transport" },
-  { re: /\b(marketing|ad|ads|advert)\b/i, name: "Marketing" },
+  { re: /\b(inventory|stock|tomato|tomatoes|goods|supplies|bought|but)\b/i, name: "Inventory" },
+  { re: /\b(transport|fuel|petrol|diesel|delivery|airtime|data|recharge)\b/i, name: "Transport" },
+  { re: /\b(marketing|ad|ads|advert|promotion|promo)\b/i, name: "Marketing" },
   { re: /\b(repair|repairs|fix|maintenance)\b/i, name: "Repairs" },
-  { re: /\b(food|drink|drinks|lunch|restaurant)\b/i, name: "Food & Drinks" },
+  { re: /\b(food|drink|drinks|lunch|restaurant|provision|groceries)\b/i, name: "Food & Drinks" },
 ];
 
 function parseAmountToken(raw: string, suffix?: string): number | null {
@@ -54,8 +54,26 @@ export function extractAmounts(text: string): { amount: number; index: number; l
     const after = text.slice(m.index + m[0].length);
     // "Sold 5 shirts ₦75k" — skip the quantity, keep the money
     if (!marked && amount < 1000 && /^\s*[A-Za-z]/.test(after)) continue;
+    // Skip digit matches followed by million/thousand/hundred (text regex handles them)
+    if (/^\s*(million|thousand|hundred)\b/i.test(after)) continue;
     out.push({ amount, index: m.index, length: m[0].length });
   }
+
+  // Also match text amounts: "1 million", "500 thousand", "1.5 million naira"
+  const textRe =
+    /\b(\d+(?:\.\d{1,2})?)\s*(million|thousand|hundred)\s*(?:naira|ngn|usd|dollars?)?\b/gi;
+  let tm: RegExpExecArray | null;
+  while ((tm = textRe.exec(text))) {
+    const num = Number(tm[1]);
+    if (!Number.isFinite(num) || num <= 0) continue;
+    let multiplier = 1;
+    if (tm[2].toLowerCase() === "million") multiplier = 1_000_000;
+    else if (tm[2].toLowerCase() === "thousand") multiplier = 1_000;
+    else if (tm[2].toLowerCase() === "hundred") multiplier = 100;
+    const amount = num * multiplier;
+    out.push({ amount, index: tm.index, length: tm[0].length });
+  }
+
   return out;
 }
 
@@ -86,8 +104,10 @@ export function detectIntent(text: string): BusinessIntent {
     return "debtor";
   }
   if (/\b(paid by|received from|customer paid|client paid)\b/i.test(t)) return "sale";
+  // EXPENSE: any category keyword from EXPENSE_CATEGORIES + common expense verbs
+  const hasExpenseCategory = EXPENSE_CATEGORIES.some((cat) => cat.re.test(t));
   if (
-    /\b(paid|bought|purchased|spent|rent|electricity|wages|salary|salaries|transport)\b/i.test(t) &&
+    (hasExpenseCategory || /\b(paid|spent|bought|buy|purchased)\b/i.test(t)) &&
     !/\b(sold|sale|sales)\b/i.test(t)
   ) {
     return "expense";

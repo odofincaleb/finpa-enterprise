@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { AuthedRequest, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canViewBusiness, requireAuth, requireOwner, requireSubscription } from "../middleware/auth";
 import { AppError } from "../lib/errors";
 import {
   createBusinessProfile,
@@ -16,7 +16,7 @@ const createSchema = z.object({
   currency: z.string().min(3).max(8).optional(),
 });
 
-router.post("/", requireAuth, requireSubscription, async (req, res, next) => {
+router.post("/", requireAuth, requireSubscription, requireOwner, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = createSchema.safeParse(req.body);
@@ -34,7 +34,7 @@ router.post("/", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const profile = await getBusinessProfile(userId);
@@ -44,7 +44,7 @@ router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.put("/", requireAuth, requireSubscription, async (req, res, next) => {
+router.put("/", requireAuth, requireSubscription, requireOwner, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = createSchema.partial().safeParse(req.body);
