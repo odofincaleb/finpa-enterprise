@@ -33,6 +33,32 @@ describe("inventory chat detection primitives", () => {
     }
   });
 
+  it("stock query intent wins over the summary regex ('what's my stock' vs 'what's my')", () => {
+    const q = "What's my stock for rice?";
+    const isStockQuery = /\b(how many|how much|stock level|stock for|left in stock|in stock|what.*stock)\b/i.test(q);
+    const isSummary = /\b(how much|what's my|what is my|who owes|profit|sell today|sold today)\b/i.test(q);
+    expect(isStockQuery).toBe(true);
+    // route order: inventory check runs first, so stock_query is returned before summary
+    expect(isStockQuery && isSummary).toBe(true);
+    // the stripped term should be "rice"
+    const itemSearch = q
+      .replace(/\b(how many|how much|do i have|do we have|what'?s|what is|my|the|left|in stock|stock level|stock for|stock|left in stock|please|tell me|about|for)\b/gi, " ")
+      .replace(/\s*[?.!]\s*$/g, "")
+      .trim();
+    expect(itemSearch).toBe("rice");
+  });
+
+  it("strips question scaffolding from stock queries to find the item term", () => {
+    const strip = (msg: string) =>
+      msg
+        .replace(/\b(how many|how much|do i have|do we have|what'?s|what is|my|the|left|in stock|stock level|stock for|stock|left in stock|please|tell me|about|for)\b/gi, " ")
+        .replace(/\s*[?.!]\s*$/g, "")
+        .trim();
+    expect(strip("How many exercise books left?")).toBe("exercise books");
+    expect(strip("What's my stock level for rice?")).toBe("rice");
+    expect(strip("How many bags of rice in stock?")).toBe("bags of rice");
+  });
+
   it("detects low stock phrases", () => {
     for (const q of ["What's low on stock?", "low stock alert", "which items need reorder?"]) {
       expect(/\b(low stock|low on stock|reorder|almost out|what.*low)\b/i.test(q)).toBe(true);

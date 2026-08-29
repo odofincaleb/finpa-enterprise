@@ -111,24 +111,43 @@ async function handleChat(req: Parameters<typeof requireAuth>[0], res: import("e
     ? parsedBody.data.categories
     : DEFAULT_CATS;
 
-  if (/\b(how much|what's my|what is my|who owes|profit|sell today|sold today)\b/i.test(message)) {
-    const dash = await getDashboard(userId, "today");
+  const currency = (profile.preferred_currency || "NGN") as CurrencyCode;
+
+  // ===== Inventory intents (deterministic, chat-first DNA) =====
+  // Must run BEFORE the summary regex: "what's my stock for X?" also matches "what's my".
+  // Low-stock must run BEFORE the generic stock query ("what's low on stock?" contains "stock").
+  // 1) Low-stock alerts: "What's low on stock?" / "low stock"
+  if (/\b(low stock|low on stock|reorder|almost out|what.*low)\b/i.test(message)) {
+    const low = await pgListLowStockItems(userId);
+    if (!low.length) {
+      res.json({
+        ok: true,
+        action: "inventory",
+        intent: "low_stock",
+        summary: "✅ No items are below their reorder level.",
+        items: [],
+      });
+      return;
+    }
     res.json({
       ok: true,
-      action: "summary",
-      intent: "summary",
-      summary: `Today: sales ₦${dash.todaySales.toLocaleString("en-NG")}, expenses ₦${dash.todayExpenses.toLocaleString("en-NG")}, profit ₦${dash.estimatedProfit.toLocaleString("en-NG")}. Open debtors: ${dash.openDebtors}.`,
-      dashboard: dash,
+      action: "inventory",
+      intent: "low_stock",
+      summary: `⚠️ Low stock: ${low.map((i) => `${i.name} (${i.current_stock} ${i.unit}, reorder ${i.reorder_level})`).join(" · ")}`,
+      items: low,
     });
     return;
   }
 
-  const currency = (profile.preferred_currency || "NGN") as CurrencyCode;
-
-  // ===== Inventory intents (deterministic, chat-first DNA) =====
-  // 1) Stock level query: "How many exercise books left?" / "What's my stock for rice?"
+  // 2) Stock level query: "How many exercise books left?" / "What's my stock for rice?"
   if (/\b(how many|how much|stock level|stock for|left in stock|in stock|what.*stock)\b/i.test(message)) {
-    const items = await pgListInventoryItems(userId, { search: message });
+    // Strip question scaffolding to extract the item search term:
+    // "How many exercise books left?" -> "exercise books"
+    const itemSearch = message
+      .replace(/\b(how many|how much|do i have|do we have|what'?s|what is|my|the|left|in stock|stock level|stock for|stock|left in stock|please|tell me|about|for)\b/gi, " ")
+      .replace(/\s*[?.!]\s*$/g, "")
+      .trim();
+    const items = await pgListInventoryItems(userId, { search: itemSearch || message });
     if (!items.length) {
       res.json({
         ok: true,
@@ -149,29 +168,6 @@ async function handleChat(req: Parameters<typeof requireAuth>[0], res: import("e
       intent: "stock_query",
       summary: `Stock: ${lines.join(" · ")}${low.length ? ` ⚠️ ${low.map((i) => i.name).join(", ")} need reordering` : ""}`,
       items,
-    });
-    return;
-  }
-
-  // 2) Low-stock alerts: "What's low on stock?" / "low stock"
-  if (/\b(low stock|low on stock|reorder|almost out|what.*low)\b/i.test(message)) {
-    const low = await pgListLowStockItems(userId);
-    if (!low.length) {
-      res.json({
-        ok: true,
-        action: "inventory",
-        intent: "low_stock",
-        summary: "✅ No items are below their reorder level.",
-        items: [],
-      });
-      return;
-    }
-    res.json({
-      ok: true,
-      action: "inventory",
-      intent: "low_stock",
-      summary: `⚠️ Low stock: ${low.map((i) => `${i.name} (${i.current_stock} ${i.unit}, reorder ${i.reorder_level})`).join(" · ")}`,
-      items: low,
     });
     return;
   }
@@ -202,6 +198,19 @@ async function handleChat(req: Parameters<typeof requireAuth>[0], res: import("e
         return;
       }
     }
+  }
+
+  // Deterministic summary (runs after inventory so stock queries win the match)
+  if (/\b(how much|what's my|what is my|who owes|profit|sell today|sold today)\b/i.test(message)) {
+    const dash = await getDashboard(userId, "today");
+    res.json({
+      ok: true,
+      action: "summary",
+      intent: "summary",
+      summary: `Today: sales ₦${dash.todaySales.toLocaleString("en-NG")}, expenses ₦${dash.todayExpenses.toLocaleString("en-NG")}, profit ₦${dash.estimatedProfit.toLocaleString("en-NG")}. Open debtors: ${dash.openDebtors}.`,
+      dashboard: dash,
+    });
+    return;
   }
 
   // AI-first: natural language understanding primary

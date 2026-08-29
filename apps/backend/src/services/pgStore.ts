@@ -1303,7 +1303,7 @@ export async function pgApplyStockMovement(
   const biz = await pgRequireBusiness(userId);
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT apply_stock_movement($1,$2,$3,$4,$5,$6,$7,$8,$9) AS item`,
+    `SELECT (apply_stock_movement($1,$2,$3,$4,$5,$6,$7,$8,$9)).*`,
     [
       biz.id,
       input.item_id,
@@ -1316,9 +1316,9 @@ export async function pgApplyStockMovement(
       userId,
     ],
   );
-  const item = (rows[0]?.item ?? null) as Record<string, unknown> | null;
+  const item = rows[0] ?? null;
   if (!item) throw new AppError(400, "STOCK_MOVEMENT_FAILED", "Stock movement failed");
-  return mapInventoryItem(item);
+  return mapInventoryItem(item as Record<string, unknown>);
 }
 
 export async function pgListStockMovements(
