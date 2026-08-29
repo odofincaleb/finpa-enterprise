@@ -8,6 +8,8 @@ import {
 import type { Profile, SubscriptionPeriod } from "../types/transaction";
 import {
   DEFAULT_EXPENSE_CATEGORIES,
+  type Branch,
+  type BranchWrite,
   type BusinessProfile,
   type DashboardSummary,
   type DebtorPayment,
@@ -29,6 +31,7 @@ import {
   type StockMovement,
   type StockMovementType,
   type StockMovementWrite,
+  type StockTransferResult,
 } from "../types/business";
 import type { AdminPin, PinSale } from "../types/pins";
 
@@ -111,6 +114,7 @@ function mapSale(row: Record<string, unknown>): SaleRecord {
     created_at: iso(row.created_at),
     client_id: row.client_id != null ? String(row.client_id) : null,
     sync_status: String(row.sync_status ?? "synced"),
+    branch_id: row.branch_id != null ? String(row.branch_id) : null,
   };
 }
 
@@ -128,6 +132,7 @@ function mapExpense(row: Record<string, unknown>): ExpenseRecord {
     created_at: iso(row.created_at),
     client_id: row.client_id != null ? String(row.client_id) : null,
     sync_status: String(row.sync_status ?? "synced"),
+    branch_id: row.branch_id != null ? String(row.branch_id) : null,
   };
 }
 
@@ -563,8 +568,8 @@ export async function pgCreateSale(userId: string, input: SaleWrite): Promise<Sa
   const { rows } = await pool.query(
     `INSERT INTO sale_transactions (
        business_id, amount, item_or_service, payment_method, customer_name,
-       quantity, unit_price, sold_at, notes, created_by, client_id, sync_status
-    ) VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::timestamptz, now()),$9,$10,$11,'synced')
+       quantity, unit_price, sold_at, notes, created_by, client_id, sync_status, branch_id
+    ) VALUES ($1,$2,$3,$4,$5,$6,$7,COALESCE($8::timestamptz, now()),$9,$10,$11,'synced',$12)
      RETURNING *`,
     [
       biz.id,
@@ -578,6 +583,7 @@ export async function pgCreateSale(userId: string, input: SaleWrite): Promise<Sa
       input.notes ?? null,
       userId,
       input.client_id ?? null,
+      input.branch_id ?? null,
     ],
   );
   const sale = mapSale(rows[0]);
@@ -591,8 +597,10 @@ export async function pgCreateSale(userId: string, input: SaleWrite): Promise<Sa
       const { rows: invRows } = await pool.query(
         `SELECT id, name, current_stock FROM inventory_items
          WHERE business_id = $1 AND lower(name) = lower($2) AND is_active = TRUE
+           AND COALESCE(branch_id, '00000000-0000-0000-0000-000000000000'::uuid) =
+               COALESCE($3, '00000000-0000-0000-0000-000000000000'::uuid)
          LIMIT 1`,
-        [biz.id, itemName],
+        [biz.id, itemName, input.branch_id ?? null],
       );
       if (invRows[0]) {
         const qty = input.quantity ?? 1;
@@ -612,7 +620,7 @@ export async function pgCreateSale(userId: string, input: SaleWrite): Promise<Sa
 
 export async function pgListSales(
   userId: string,
-  opts: { from?: string; to?: string; limit?: number; offset?: number } = {},
+  opts: { from?: string; to?: string; limit?: number; offset?: number; branch_id?: string } = {},
 ): Promise<SaleRecord[]> {
   const biz = await pgRequireBusiness(userId);
   const pool = getPool();
@@ -626,13 +634,17 @@ export async function pgListSales(
     params.push(opts.to);
     clauses.push(`sold_at <= $${params.length}`);
   }
+  if (opts.branch_id) {
+    params.push(opts.branch_id);
+    clauses.push(`branch_id = $${params.length}`);
+  }
   params.push(Math.min(Math.max(opts.limit ?? 100, 1), 200));
   params.push(Math.max(opts.offset ?? 0, 0));
   const { rows } = await pool.query(
     `SELECT * FROM sale_transactions
-     WHERE ${clauses.join(" AND ")}
-     ORDER BY sold_at DESC
-     LIMIT $${params.length - 1} OFFSET $${params.length}`,
+    WHERE ${clauses.join(" AND ")}
+    ORDER BY sold_at DESC
+    LIMIT $${params.length - 1} OFFSET $${params.length}`,
     params,
   );
   return rows.map(mapSale);
@@ -692,8 +704,8 @@ export async function pgCreateExpense(userId: string, input: ExpenseWrite): Prom
   const pool = getPool();
   const { rows } = await pool.query(
     `INSERT INTO expense_transactions (
-       business_id, amount, category, payment_method, notes, incurred_at, created_by, client_id, sync_status
-     ) VALUES ($1,$2,$3,$4,$5,COALESCE($6::timestamptz, now()),$7,$8,'synced')
+       business_id, amount, category, payment_method, notes, incurred_at, created_by, client_id, sync_status, branch_id
+    ) VALUES ($1,$2,$3,$4,$5,COALESCE($6::timestamptz, now()),$7,$8,'synced',$9)
      RETURNING *`,
     [
       biz.id,
@@ -704,6 +716,7 @@ export async function pgCreateExpense(userId: string, input: ExpenseWrite): Prom
       input.incurred_at ?? null,
       userId,
       input.client_id ?? null,
+      input.branch_id ?? null,
     ],
   );
   return mapExpense(rows[0]);
@@ -711,7 +724,7 @@ export async function pgCreateExpense(userId: string, input: ExpenseWrite): Prom
 
 export async function pgListExpenses(
   userId: string,
-  opts: { from?: string; to?: string; category?: string; limit?: number } = {},
+  opts: { from?: string; to?: string; category?: string; limit?: number; branch_id?: string } = {},
 ): Promise<ExpenseRecord[]> {
   const biz = await pgRequireBusiness(userId);
   const pool = getPool();
@@ -729,12 +742,16 @@ export async function pgListExpenses(
     params.push(opts.category);
     clauses.push(`category = $${params.length}`);
   }
+  if (opts.branch_id) {
+    params.push(opts.branch_id);
+    clauses.push(`branch_id = $${params.length}`);
+  }
   params.push(Math.min(Math.max(opts.limit ?? 100, 1), 200));
   const { rows } = await pool.query(
     `SELECT * FROM expense_transactions
-     WHERE ${clauses.join(" AND ")}
-     ORDER BY incurred_at DESC
-     LIMIT $${params.length}`,
+    WHERE ${clauses.join(" AND ")}
+    ORDER BY incurred_at DESC
+    LIMIT $${params.length}`,
     params,
   );
   return rows.map(mapExpense);
@@ -1303,7 +1320,10 @@ export async function pgApplyStockMovement(
   const biz = await pgRequireBusiness(userId);
   const pool = getPool();
   const { rows } = await pool.query(
-    `SELECT (apply_stock_movement($1,$2,$3,$4,$5,$6,$7,$8,$9)).*`,
+    `WITH m AS (
+       SELECT apply_stock_movement($1,$2,$3,$4,$5,$6,$7,$8,$9) AS item
+     )
+     SELECT (m.item).* FROM m`,
     [
       biz.id,
       input.item_id,
@@ -1380,4 +1400,128 @@ export async function pgFindInventoryItemByName(
     [biz.id, name.trim()],
   );
   return rows[0] ? mapInventoryItem(rows[0]) : null;
+}
+
+
+// ====== FINPA Enterprise M2: Branches ======
+
+function mapBranch(row: Record<string, unknown>): Branch {
+  return {
+    id: String(row.id),
+    business_id: String(row.business_id),
+    name: String(row.name),
+    location: row.location != null ? String(row.location) : null,
+    phone: row.phone != null ? String(row.phone) : null,
+    is_active: Boolean(row.is_active),
+    created_by: String(row.created_by),
+    created_at: iso(row.created_at),
+    updated_at: iso(row.updated_at),
+  };
+}
+
+export async function pgListBranches(userId: string, opts: { includeInactive?: boolean } = {}): Promise<Branch[]> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const params: unknown[] = [biz.id];
+  let sql = `SELECT * FROM branches WHERE business_id = $1`;
+  if (!opts.includeInactive) {
+    params.push(true);
+    sql += ` AND is_active = $${params.length}`;
+  }
+  sql += ` ORDER BY created_at ASC`;
+  const { rows } = await pool.query(sql, params);
+  return rows.map(mapBranch);
+}
+
+export async function pgGetBranch(userId: string, id: string): Promise<Branch> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM branches WHERE id = $1 AND business_id = $2`,
+    [id, biz.id],
+  );
+  if (!rows[0]) throw new AppError(404, "NOT_FOUND", "Branch not found");
+  return mapBranch(rows[0]);
+}
+
+export async function pgCreateBranch(userId: string, input: BranchWrite): Promise<Branch> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `INSERT INTO branches (business_id, name, location, phone, is_active, created_by)
+     VALUES ($1,$2,$3,$4,$5,$6) RETURNING *`,
+    [
+      biz.id,
+      input.name.trim(),
+      input.location?.trim() || null,
+      input.phone?.trim() || null,
+      input.is_active ?? true,
+      userId,
+    ],
+  );
+  return mapBranch(rows[0]);
+}
+
+export async function pgUpdateBranch(
+  userId: string,
+  id: string,
+  patch: Partial<BranchWrite>,
+): Promise<Branch> {
+  const current = await pgGetBranch(userId, id);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `UPDATE branches SET
+       name = $3, location = $4, phone = $5, is_active = $6, updated_at = now()
+     WHERE id = $1 AND business_id = $2
+     RETURNING *`,
+    [
+      id,
+      current.business_id,
+      patch.name?.trim() ?? current.name,
+      patch.location !== undefined ? (patch.location?.trim() || null) : current.location,
+      patch.phone !== undefined ? (patch.phone?.trim() || null) : current.phone,
+      patch.is_active ?? current.is_active,
+    ],
+  );
+  return mapBranch(rows[0]);
+}
+
+export async function pgDeleteBranch(userId: string, id: string): Promise<void> {
+  const current = await pgGetBranch(userId, id);
+  const pool = getPool();
+  // Keep at least one branch per business
+  const { rows: cnt } = await pool.query(
+    `SELECT count(*)::int AS n FROM branches WHERE business_id = $1`,
+    [current.business_id],
+  );
+  if (cnt[0]?.n && Number(cnt[0].n) <= 1) {
+    throw new AppError(400, "LAST_BRANCH", "A business must keep at least one branch");
+  }
+  await pool.query(`DELETE FROM branches WHERE id = $1 AND business_id = $2`, [
+    id,
+    current.business_id,
+  ]);
+}
+
+export async function pgTransferStock(
+  userId: string,
+  itemId: string,
+  quantity: number,
+  branchFrom: string,
+  branchTo: string,
+  notes?: string | null,
+): Promise<StockTransferResult> {
+  const biz = await pgRequireBusiness(userId);
+  const pool = getPool();
+  const { rows } = await pool.query(
+    `SELECT * FROM transfer_stock($1,$2,$3,$4,$5,$6,$7)`,
+    [biz.id, itemId, quantity, branchFrom, branchTo, notes ?? null, userId],
+  );
+  const row = rows[0] ?? null;
+  if (!row) throw new AppError(400, "TRANSFER_FAILED", "Stock transfer failed");
+  return {
+    item_id: String(row.item_id),
+    branch_from_qty: num(row.branch_from_qty),
+    branch_to_qty: num(row.branch_to_qty),
+  };
 }

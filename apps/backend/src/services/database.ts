@@ -12,6 +12,9 @@ import type {
   ExpenseCategory,
   ExpenseRecord,
   ExpenseWrite,
+  StaffContext,
+  StaffMember,
+  StaffRole,
   SaleRecord,
   SaleWrite,
 } from "../types/business";
@@ -191,8 +194,14 @@ export function isSubscriptionActive(profile: Profile): boolean {
 }
 
 export async function getBusinessProfile(userId: string): Promise<BusinessProfile | null> {
-  if (hasDatabase()) return pg.pgGetBusinessForOwner(userId);
+  if (hasDatabase()) return pg.pgGetBusinessForUser(userId);
   return memoryGetBusinessForOwner(userId);
+}
+
+export async function getStaffContext(userId: string): Promise<StaffContext | null> {
+  if (hasDatabase()) return pg.pgGetStaffContext(userId);
+  const biz = memoryGetBusinessForOwner(userId);
+  return biz ? { business: biz, membership: null, role: "owner" } : null;
 }
 
 export async function createBusinessProfile(
@@ -218,7 +227,7 @@ export async function createSale(userId: string, input: SaleWrite): Promise<Sale
 
 export async function listSales(
   userId: string,
-  opts: { from?: string; to?: string; limit?: number; offset?: number } = {},
+  opts: { from?: string; to?: string; limit?: number; offset?: number; branch_id?: string } = {},
 ): Promise<SaleRecord[]> {
   if (hasDatabase()) return pg.pgListSales(userId, opts);
   return memoryListSales(userId, opts);
@@ -250,7 +259,7 @@ export async function createExpense(userId: string, input: ExpenseWrite): Promis
 
 export async function listExpenses(
   userId: string,
-  opts: { from?: string; to?: string; category?: string; limit?: number } = {},
+  opts: { from?: string; to?: string; category?: string; limit?: number; branch_id?: string } = {},
 ): Promise<ExpenseRecord[]> {
   if (hasDatabase()) return pg.pgListExpenses(userId, opts);
   return memoryListExpenses(userId, opts);
@@ -345,3 +354,32 @@ export {
 } from "./reports";
 
 export type { CurrencyCode } from "../types/transaction";
+
+
+export async function createStaffInvite(
+  ownerUserId: string,
+  input: { email: string; display_name?: string | null; role: StaffRole },
+): Promise<StaffMember> {
+  if (!hasDatabase()) throw new AppError(501, "INTERNAL", "Staff invites require the production database");
+  return pg.pgCreateStaffInvite(ownerUserId, input);
+}
+
+export async function listStaff(ownerUserId: string): Promise<StaffMember[]> {
+  if (!hasDatabase()) return [];
+  return pg.pgListStaff(ownerUserId);
+}
+
+export async function acceptStaffInvite(userId: string, email: string, code: string): Promise<StaffContext> {
+  if (!hasDatabase()) throw new AppError(501, "INTERNAL", "Staff invites require the production database");
+  return pg.pgAcceptStaffInvite(userId, email, code);
+}
+
+export async function revokeStaff(ownerUserId: string, staffId: string): Promise<void> {
+  if (!hasDatabase()) return;
+  return pg.pgRevokeStaff(ownerUserId, staffId);
+}
+
+export async function hasActiveStaffAccess(userId: string): Promise<boolean> {
+  if (!hasDatabase()) return false;
+  return pg.pgHasActiveStaffAccess(userId);
+}

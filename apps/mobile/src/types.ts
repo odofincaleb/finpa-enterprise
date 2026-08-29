@@ -75,6 +75,7 @@ export interface Sale {
   created_at: string;
   client_id: string | null;
   sync_status?: SyncStatus;
+  branch_id?: string | null;
 }
 
 export interface Expense {
@@ -89,6 +90,7 @@ export interface Expense {
   created_at: string;
   client_id: string | null;
   sync_status?: SyncStatus;
+  branch_id?: string | null;
 }
 
 export interface ExpenseCategory {
@@ -265,4 +267,29 @@ export interface InventoryLowStockItem {
   current_stock: number;
   reorder_level: number;
   shortfall: number;
+}
+
+export interface Branch {
+  id: string;
+  business_id: string;
+  name: string;
+  location: string | null;
+  phone: string | null;
+  is_active: boolean;
+  created_by: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface BranchWrite {
+  name: string;
+  location?: string | null;
+  phone?: string | null;
+  is_active?: boolean;
+}
+
+export interface StockTransferResult {
+  item_id: string;
+  branch_from_qty: number;
+  branch_to_qty: number;
 }

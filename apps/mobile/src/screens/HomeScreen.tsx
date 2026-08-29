@@ -141,6 +141,9 @@ export function HomeScreen() {
             <Pressable style={styles.navChip} onPress={() => navigation.navigate("Inventory")}>
               <Text style={styles.navChipText}>📦 Inventory</Text>
             </Pressable>
+            <Pressable style={styles.navChip} onPress={() => navigation.navigate("Branches")}>
+              <Text style={styles.navChipText}>🏢 Branches</Text>
+            </Pressable>
             <Pressable style={styles.navChip} onPress={() => navigation.navigate("Settings")}>
               <Text style={styles.navChipText}>⚙️ Settings</Text>
             </Pressable>

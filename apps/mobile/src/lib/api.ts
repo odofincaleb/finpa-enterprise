@@ -1,4 +1,6 @@
 import type {
+  Branch,
+  BranchWrite,
   BusinessProfile,
   CurrencyCode,
   DailyReport,
@@ -20,6 +22,7 @@ import type {
   StaffRole,
   StockMovement,
   StockMovementWrite,
+  StockTransferResult,
   WeeklyReport,
 } from "../types";
 import { showDevUi } from "./env";
@@ -463,6 +466,47 @@ export async function fetchStockMovements(token: string, itemId?: string) {
 
 export async function fetchLowStock(token: string) {
   return request<{ items: InventoryLowStockItem[] }>("/api/business/inventory/items/low-stock", { token });
+}
+
+// ===== FINPA Enterprise M2: Branches =====
+
+export async function fetchBranches(token: string, opts: { includeInactive?: boolean } = {}) {
+  const qs = opts.includeInactive ? "?include_inactive=true" : "";
+  return request<{ branches: Branch[] }>(`/api/business/branches${qs}`, { token });
+}
+
+export async function createBranchApi(token: string, body: BranchWrite) {
+  return request<{ branch: Branch }>("/api/business/branches", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function updateBranchApi(token: string, id: string, body: Partial<BranchWrite>) {
+  return request<{ branch: Branch }>(`/api/business/branches/${encodeURIComponent(id)}`, {
+    method: "PATCH",
+    token,
+    body: JSON.stringify(body),
+  });
+}
+
+export async function deleteBranchApi(token: string, id: string) {
+  return request<{ ok: boolean }>(`/api/business/branches/${encodeURIComponent(id)}`, {
+    method: "DELETE",
+    token,
+  });
+}
+
+export async function transferStockApi(
+  token: string,
+  body: { item_id: string; quantity: number; branch_from: string; branch_to: string; notes?: string | null },
+) {
+  return request<{ ok: boolean; transfer: StockTransferResult }>("/api/business/branches/transfer", {
+    method: "POST",
+    token,
+    body: JSON.stringify(body),
+  });
 }
 
 export async function addDebtorPaymentApi(

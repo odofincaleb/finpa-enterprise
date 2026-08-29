@@ -14,4 +14,5 @@ export type RootStackParamList = {
   Debtors: undefined;
   DebtorDetail: { id: string };
   Inventory: undefined;
+  Branches: undefined;
 };

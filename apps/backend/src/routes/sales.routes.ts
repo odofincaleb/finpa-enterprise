@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { AuthedRequest, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canManageBusinessRecords, canRecordBusiness, canViewBusiness, requireAuth, requireSubscription } from "../middleware/auth";
 import { AppError } from "../lib/errors";
 import { createSale, deleteSale, getSale, listSales, updateSale } from "../services/database";
 
@@ -16,9 +16,10 @@ const writeSchema = z.object({
   sold_at: z.string().optional(),
   notes: z.string().max(500).optional().nullable(),
   client_id: z.string().max(80).optional().nullable(),
+  branch_id: z.string().uuid().nullable().optional(),
 });
 
-router.post("/", requireAuth, requireSubscription, async (req, res, next) => {
+router.post("/", requireAuth, requireSubscription, canRecordBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = writeSchema.safeParse(req.body);
@@ -30,7 +31,7 @@ router.post("/", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const sales = await listSales(userId, {
@@ -38,6 +39,7 @@ router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
       to: typeof req.query.to === "string" ? req.query.to : undefined,
       limit: req.query.limit ? Number(req.query.limit) : undefined,
       offset: req.query.offset ? Number(req.query.offset) : undefined,
+      branch_id: typeof req.query.branch_id === "string" ? req.query.branch_id : undefined,
     });
     res.json({ sales });
   } catch (err) {
@@ -45,7 +47,7 @@ router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.get("/:id", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/:id", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const sale = await getSale(userId, req.params.id);
@@ -55,7 +57,7 @@ router.get("/:id", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.put("/:id", requireAuth, requireSubscription, async (req, res, next) => {
+router.put("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = writeSchema.partial().safeParse(req.body);
@@ -67,7 +69,7 @@ router.put("/:id", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.delete("/:id", requireAuth, requireSubscription, async (req, res, next) => {
+router.delete("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     await deleteSale(userId, req.params.id);

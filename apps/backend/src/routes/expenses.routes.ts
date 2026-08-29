@@ -1,6 +1,6 @@
 import { Router } from "express";
 import { z } from "zod";
-import { AuthedRequest, requireAuth, requireSubscription } from "../middleware/auth";
+import { AuthedRequest, canManageBusinessRecords, canRecordBusiness, canViewBusiness, requireAuth, requireSubscription } from "../middleware/auth";
 import { AppError } from "../lib/errors";
 import {
   createExpense,
@@ -20,9 +20,10 @@ const writeSchema = z.object({
   notes: z.string().max(500).optional().nullable(),
   incurred_at: z.string().optional(),
   client_id: z.string().max(80).optional().nullable(),
+  branch_id: z.string().uuid().nullable().optional(),
 });
 
-router.get("/categories", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/categories", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const categories = await listExpenseCategories(userId);
@@ -32,7 +33,7 @@ router.get("/categories", requireAuth, requireSubscription, async (req, res, nex
   }
 });
 
-router.post("/", requireAuth, requireSubscription, async (req, res, next) => {
+router.post("/", requireAuth, requireSubscription, canRecordBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = writeSchema.safeParse(req.body);
@@ -44,7 +45,7 @@ router.post("/", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const expenses = await listExpenses(userId, {
@@ -52,6 +53,7 @@ router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
       to: typeof req.query.to === "string" ? req.query.to : undefined,
       category: typeof req.query.category === "string" ? req.query.category : undefined,
       limit: req.query.limit ? Number(req.query.limit) : undefined,
+      branch_id: typeof req.query.branch_id === "string" ? req.query.branch_id : undefined,
     });
     res.json({ expenses });
   } catch (err) {
@@ -59,7 +61,7 @@ router.get("/", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.get("/:id", requireAuth, requireSubscription, async (req, res, next) => {
+router.get("/:id", requireAuth, requireSubscription, canViewBusiness, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const expense = await getExpense(userId, req.params.id);
@@ -69,7 +71,7 @@ router.get("/:id", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.put("/:id", requireAuth, requireSubscription, async (req, res, next) => {
+router.put("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     const parsed = writeSchema.partial().safeParse(req.body);
@@ -81,7 +83,7 @@ router.put("/:id", requireAuth, requireSubscription, async (req, res, next) => {
   }
 });
 
-router.delete("/:id", requireAuth, requireSubscription, async (req, res, next) => {
+router.delete("/:id", requireAuth, requireSubscription, canManageBusinessRecords, async (req, res, next) => {
   try {
     const { userId } = req as AuthedRequest;
     await deleteExpense(userId, req.params.id);

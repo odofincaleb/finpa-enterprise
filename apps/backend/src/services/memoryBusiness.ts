@@ -113,6 +113,7 @@ export function memoryCreateSale(userId: string, input: SaleWrite): SaleRecord {
     created_at: now,
     client_id: input.client_id ?? null,
     sync_status: "synced",
+    branch_id: input.branch_id ?? null,
   };
   sales.set(biz.id, [row, ...(sales.get(biz.id) ?? [])]);
   return row;
@@ -120,12 +121,13 @@ export function memoryCreateSale(userId: string, input: SaleWrite): SaleRecord {
 
 export function memoryListSales(
   userId: string,
-  opts: { from?: string; to?: string; limit?: number; offset?: number } = {},
+  opts: { from?: string; to?: string; limit?: number; offset?: number; branch_id?: string } = {},
 ): SaleRecord[] {
   const biz = memoryRequireBusiness(userId);
   let rows = sales.get(biz.id) ?? [];
   if (opts.from) rows = rows.filter((r) => r.sold_at >= opts.from!);
   if (opts.to) rows = rows.filter((r) => r.sold_at <= opts.to!);
+  if (opts.branch_id) rows = rows.filter((r) => r.branch_id === opts.branch_id);
   const offset = opts.offset ?? 0;
   return rows.slice(offset, offset + (opts.limit ?? 100));
 }
@@ -181,6 +183,7 @@ export function memoryCreateExpense(userId: string, input: ExpenseWrite): Expens
     created_at: now,
     client_id: input.client_id ?? null,
     sync_status: "synced",
+    branch_id: input.branch_id ?? null,
   };
   expenses.set(biz.id, [row, ...(expenses.get(biz.id) ?? [])]);
   return row;
@@ -188,13 +191,14 @@ export function memoryCreateExpense(userId: string, input: ExpenseWrite): Expens
 
 export function memoryListExpenses(
   userId: string,
-  opts: { from?: string; to?: string; category?: string; limit?: number } = {},
+  opts: { from?: string; to?: string; category?: string; limit?: number; branch_id?: string } = {},
 ): ExpenseRecord[] {
   const biz = memoryRequireBusiness(userId);
   let rows = expenses.get(biz.id) ?? [];
   if (opts.from) rows = rows.filter((r) => r.incurred_at >= opts.from!);
   if (opts.to) rows = rows.filter((r) => r.incurred_at <= opts.to!);
   if (opts.category) rows = rows.filter((r) => r.category === opts.category);
+  if (opts.branch_id) rows = rows.filter((r) => r.branch_id === opts.branch_id);
   return rows.slice(0, opts.limit ?? 100);
 }
 

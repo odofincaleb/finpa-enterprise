@@ -36,6 +36,7 @@ import { AddExpenseScreen } from "./src/screens/AddExpenseScreen";
 import { DebtorsScreen } from "./src/screens/DebtorsScreen";
 import { DebtorDetailScreen } from "./src/screens/DebtorDetailScreen";
 import { InventoryScreen } from "./src/screens/InventoryScreen";
+import { BranchesScreen } from "./src/screens/BranchesScreen";
 import type { RootStackParamList } from "./src/navigation/types";
 import { darkColors } from "./src/theme/colors";
 
@@ -109,6 +110,7 @@ function RootNavigator() {
         <Stack.Screen name="Debtors" component={DebtorsScreen} />
         <Stack.Screen name="DebtorDetail" component={DebtorDetailScreen} />
         <Stack.Screen name="Inventory" component={InventoryScreen} />
+        <Stack.Screen name="Branches" component={BranchesScreen} />
       </Stack.Navigator>
     </BusinessProvider>
   );
