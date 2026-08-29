@@ -41,7 +41,12 @@ export function BrandMark({
       />
       {showWordmark || tagline ? (
         <View style={styles.textCol}>
-          {showWordmark ? <Text style={styles.brand}>FINPA Business</Text> : null}
+          {showWordmark ? (
+            <View>
+              <Text style={styles.brand}>FINPA</Text>
+              <Text style={styles.brandSub}>Business</Text>
+            </View>
+          ) : null}
           {tagline ? <Text style={styles.tagline}>{tagline}</Text> : null}
         </View>
       ) : null}
@@ -62,8 +67,17 @@ function createStyles(c: ThemeColors) {
     brand: {
       color: c.mist,
       fontFamily: "Fraunces_600SemiBold",
-      fontSize: 28,
-      letterSpacing: -0.5,
+      fontSize: 22,
+      letterSpacing: -0.3,
+      lineHeight: 24,
+    },
+    brandSub: {
+      color: c.sageBright,
+      fontFamily: "DMSans_700Bold",
+      fontSize: 12,
+      letterSpacing: 1.2,
+      lineHeight: 14,
+      textTransform: "uppercase",
     },
     tagline: {
       color: c.sageBright,

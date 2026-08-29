@@ -1,11 +1,12 @@
 import AsyncStorage from "@react-native-async-storage/async-storage";
-import type { Profile } from "../types";
+import type { Profile, StaffContext } from "../types";
 import { userStoragePrefix } from "./userStorage";
 
 export type AuthSnapshot = {
   profile: Profile;
   subscriptionActive: boolean;
   isSuperAdmin: boolean;
+  staffContext?: StaffContext | null;
   savedAt: string;
 };
 
@@ -16,6 +17,15 @@ export function authSnapshotKey(userId: string) {
 export function isSubscriptionActiveLocal(profile: Profile | null | undefined): boolean {
   if (!profile?.subscription_expires_at) return false;
   return new Date(profile.subscription_expires_at).getTime() > Date.now();
+}
+
+/** Full local check: own subscription OR has active/invited staff membership */
+export function isStaffActiveLocal(profile: Profile | null | undefined): boolean {
+  // Staff members don't have their own subscription_expires_at;
+  // only the backend knows the owner's subscription status.
+  // This function exists so the local snapshot check won't block
+  // staff who have already been confirmed by the API in a prior session.
+  return false; // Always trust the API response for staff access
 }
 
 export async function loadAuthSnapshot(

@@ -20,6 +20,18 @@ import type { ThemeColors } from "../theme/colors";
 
 const DEMO_PINS = new Set(["BUS-DEMO-0001", "FINPA-DEMO-0001"]);
 
+function normalizeActivationPin(value: string) {
+  const compact = value.toUpperCase().replace(/[^A-Z0-9]/g, "");
+  if (!compact) return "";
+  if (compact.startsWith("BUS") && compact.length >= 11) {
+    return [compact.slice(0, 3), compact.slice(3, 7), compact.slice(7, 11)].join("-");
+  }
+  if (compact.startsWith("FINPA") && compact.length >= 13) {
+    return [compact.slice(0, 5), compact.slice(5, 9), compact.slice(9, 13)].join("-");
+  }
+  return value.trim().toUpperCase().replace(/\s+/g, "");
+}
+
 export function ActivatePinScreen() {
   const navigation = React.useContext(NavigationContext);
   const canGoBack = Boolean(navigation?.canGoBack());
@@ -52,9 +64,10 @@ export function ActivatePinScreen() {
 
   const activate = async () => {
     if (!token) return;
-    const pin = code.trim().toUpperCase();
+    const pin = normalizeActivationPin(code);
     setBusy(true);
     setError(null);
+    setCode(pin);
     try {
       const result = await redeemPin(token, pin);
       setSuccess(result.summary);
@@ -93,10 +106,11 @@ export function ActivatePinScreen() {
         <TextInput
           style={styles.input}
           autoCapitalize="characters"
+          autoCorrect={false}
           placeholder="BUS-XXXX-XXXX"
           placeholderTextColor={colors.mistMuted}
           value={code}
-          onChangeText={setCode}
+          onChangeText={(text) => setCode(text.toUpperCase())}
         />
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {success ? <Text style={styles.success}>{success}</Text> : null}

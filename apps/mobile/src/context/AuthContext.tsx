@@ -16,7 +16,7 @@ import {
   loadAuthSnapshot,
   saveAuthSnapshot,
 } from "../lib/authSnapshot";
-import type { Profile } from "../types";
+import type { Profile, StaffContext } from "../types";
 
 const DEV_SESSION_KEY = "finpa-business.dev.session";
 
@@ -26,6 +26,7 @@ type AuthContextValue = {
   profile: Profile | null;
   subscriptionActive: boolean;
   isSuperAdmin: boolean;
+  staffContext: StaffContext | null;
   isDevAuth: boolean;
   signIn: (email: string, password: string) => Promise<void>;
   signUp: (email: string, password: string) => Promise<void>;
@@ -62,17 +63,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [subscriptionActive, setSubscriptionActive] = useState(false);
   const [isSuperAdmin, setIsSuperAdmin] = useState(false);
+  const [staffContext, setStaffContext] = useState<StaffContext | null>(null);
 
   const persistSnapshot = useCallback(
     async (
       nextProfile: Profile,
       active: boolean,
       admin: boolean,
+      staffCtx?: StaffContext | null,
     ) => {
       await saveAuthSnapshot(nextProfile.id, {
         profile: nextProfile,
         subscriptionActive: active,
         isSuperAdmin: admin,
+        staffContext: staffCtx ?? null,
       });
     },
     [],
@@ -85,10 +89,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       snap.profile,
       Boolean(snap.isSuperAdmin),
     );
+    // Prefer snapshot's saved subscriptionActive — preserves staff access
+    // confirmed by the API in a prior session (staff have no own subscription_expires_at)
+    const active = snap.subscriptionActive || entitlements.subscriptionActive;
     setProfile(snap.profile);
-    setSubscriptionActive(entitlements.subscriptionActive);
+    setSubscriptionActive(active);
     setIsSuperAdmin(entitlements.isSuperAdmin);
-    return entitlements.subscriptionActive || entitlements.isSuperAdmin;
+    setStaffContext(snap.staffContext ?? null);
+    return active || entitlements.isSuperAdmin;
   }, []);
 
   const hydrateFromToken = useCallback(
@@ -101,7 +109,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         setProfile(me.profile);
         setSubscriptionActive(active);
         setIsSuperAdmin(admin);
-        await persistSnapshot(me.profile, active, admin);
+        setStaffContext(me.staffContext ?? null);
+        await persistSnapshot(me.profile, active, admin, me.staffContext ?? null);
       } catch {
         // Offline / API down: keep session and restore last known entitlements
         setToken(accessToken);
@@ -118,6 +127,27 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         if (userId) {
           const restored = await restoreFromSnapshot(userId);
           if (restored) return;
+        }
+
+        // Fallback: create a basic profile from the Supabase session
+        // so users (especially staff) aren't trapped behind the PIN gate
+        if (isSupabaseConfigured && supabase && userIdHint) {
+          const fallbackProfile: Profile = {
+            id: userIdHint,
+            email: "",
+            preferred_currency: "NGN",
+            subscription_period: null,
+            subscription_expires_at: null,
+            activated_at: null,
+            created_at: new Date().toISOString(),
+          };
+          setProfile(fallbackProfile);
+          // Default to active when we can't verify — avoids blocking staff users
+          // behind the PIN gate. If subscription is actually expired, the warning
+          // banner in Settings informs them.
+          setSubscriptionActive(true);
+          setIsSuperAdmin(false);
+          return;
         }
 
         // Dev session may already have a profile in memory path
@@ -141,6 +171,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                     Boolean(parsed.subscriptionActive),
                 );
                 setIsSuperAdmin(entitlements.isSuperAdmin);
+              setStaffContext(null);
+              setStaffContext(null);
               }
             }
           } catch {
@@ -224,6 +256,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               setProfile(null);
               setSubscriptionActive(false);
               setIsSuperAdmin(false);
+        setStaffContext(null);
             }
           });
 
@@ -251,7 +284,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               setProfile(me.profile);
               setSubscriptionActive(active);
               setIsSuperAdmin(admin);
-              await persistSnapshot(me.profile, active, admin);
+              setStaffContext(me.staffContext ?? null);
+              await persistSnapshot(me.profile, active, admin, me.staffContext ?? null);
               await AsyncStorage.setItem(
                 DEV_SESSION_KEY,
                 JSON.stringify({
@@ -336,11 +370,12 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           isSuperAdmin: admin,
         }),
       );
-      await persistSnapshot(nextProfile, active, admin);
+      await persistSnapshot(nextProfile, active, admin, staffContext);
       setToken(accessToken);
       setProfile(nextProfile);
       setSubscriptionActive(active);
       setIsSuperAdmin(admin);
+      setStaffContext(null);
     },
     [hydrateFromToken, persistSnapshot],
   );
@@ -393,7 +428,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       setProfile(me.profile);
       setSubscriptionActive(active);
       setIsSuperAdmin(admin);
-      await persistSnapshot(me.profile, active, admin);
+      setStaffContext(me.staffContext ?? null);
+      await persistSnapshot(me.profile, active, admin, me.staffContext ?? null);
     } catch {
       if (profile?.id) await restoreFromSnapshot(profile.id);
     }
@@ -405,7 +441,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const nextActive = active || admin || isSubscriptionActiveLocal(next);
       setProfile(next);
       setSubscriptionActive(nextActive);
-      void persistSnapshot(next, nextActive, admin);
+      void persistSnapshot(next, nextActive, admin, staffContext);
       if (!isSupabaseConfigured) {
         void AsyncStorage.getItem(DEV_SESSION_KEY).then((raw) => {
           if (!raw) return;
@@ -436,6 +472,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile,
       subscriptionActive,
       isSuperAdmin,
+      staffContext,
       isDevAuth: !isSupabaseConfigured,
       signIn,
       signUp,
@@ -449,6 +486,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       profile,
       subscriptionActive,
       isSuperAdmin,
+      staffContext,
       signIn,
       signUp,
       signOut,

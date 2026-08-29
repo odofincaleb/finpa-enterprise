@@ -30,23 +30,37 @@ export function DebtorsScreen() {
   const [name, setName] = useState("");
   const [phone, setPhone] = useState("");
   const [amount, setAmount] = useState("");
+  const [notes, setNotes] = useState("");
+  const [busy, setBusy] = useState(false);
 
   const submit = async () => {
+    if (busy) return;
     const total = Number(amount.replace(/,/g, ""));
     if (!name.trim() || !Number.isFinite(total) || total <= 0) {
       Alert.alert("Name and amount required");
       return;
     }
-    await addDebtor({ customer_name: name.trim(), phone: phone.trim(), total_amount: total });
-    setName("");
-    setPhone("");
-    setAmount("");
+    setBusy(true);
+    try {
+      await addDebtor({
+        customer_name: name.trim(),
+        phone: phone.trim(),
+        total_amount: total,
+        notes: notes.trim() || undefined,
+      });
+      setName("");
+      setPhone("");
+      setAmount("");
+      setNotes("");
+    } finally {
+      setBusy(false);
+    }
   };
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "bottom"]}>
       <StatusBar style={colors.statusBar} />
-      <ScrollView contentContainerStyle={styles.content}>
+      <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         <Pressable onPress={() => navigation.goBack()} style={styles.back}>
           <ArrowLeft size={20} color={colors.mist} />
           <Text style={styles.backText}>Back</Text>
@@ -55,8 +69,17 @@ export function DebtorsScreen() {
         <TextInput style={styles.input} placeholder="Customer name" placeholderTextColor={colors.mistMuted} value={name} onChangeText={setName} />
         <TextInput style={styles.input} placeholder="Phone" placeholderTextColor={colors.mistMuted} value={phone} onChangeText={setPhone} keyboardType="phone-pad" />
         <TextInput style={styles.input} placeholder="Total amount" placeholderTextColor={colors.mistMuted} value={amount} onChangeText={setAmount} keyboardType="decimal-pad" />
-        <Pressable style={styles.save} onPress={() => void submit()}>
-          <Text style={styles.saveText}>Add debtor</Text>
+        <TextInput
+          style={[styles.input, styles.noteInput]}
+          placeholder="Optional notes (what they bought, terms, reminder)"
+          placeholderTextColor={colors.mistMuted}
+          value={notes}
+          onChangeText={setNotes}
+          multiline
+          textAlignVertical="top"
+        />
+        <Pressable style={[styles.save, busy && styles.saveDisabled]} onPress={() => void submit()} disabled={busy}>
+          <Text style={styles.saveText}>{busy ? "Adding…" : "Add debtor"}</Text>
         </Pressable>
         {debtors.map((d) => {
           const overdue = d.due_date ? new Date(d.due_date) < new Date() && d.status !== "paid" : false;
@@ -75,6 +98,7 @@ export function DebtorsScreen() {
               <Text style={styles.meta}>
                 Total {formatMoney(d.total_amount, currency)} · paid {formatMoney(d.amount_paid, currency)}
               </Text>
+              {d.notes ? <Text style={styles.note}>📝 {d.notes}</Text> : null}
             </Pressable>
           );
         })}
@@ -98,7 +122,9 @@ function createStyles(c: ThemeColors) {
       borderWidth: 1,
       borderColor: c.line,
     },
+    noteInput: { minHeight: 82 },
     save: { backgroundColor: c.teal, borderRadius: 14, padding: 14, alignItems: "center" },
+    saveDisabled: { opacity: 0.65 },
     saveText: { color: "#fff", fontFamily: "DMSans_700Bold" },
     card: {
       backgroundColor: c.inkCard,
@@ -109,6 +135,7 @@ function createStyles(c: ThemeColors) {
     },
     name: { color: c.mist, fontFamily: "DMSans_700Bold", fontSize: 16 },
     meta: { color: c.mistMuted, marginTop: 4 },
+    note: { color: c.mistMuted, marginTop: 8, fontFamily: "DMSans_400Regular", fontSize: 13 },
     bal: { color: c.sageBright, marginTop: 6, fontFamily: "DMSans_500Medium" },
   });
 }

@@ -40,6 +40,26 @@ function startOptions() {
   };
 }
 
+function isOfflineOrLanguagePackError(message?: string, error?: string) {
+  const text = `${error || ""} ${message || ""}`.toLowerCase();
+  return (
+    text.includes("not yet downloaded") ||
+    text.includes("language") ||
+    text.includes("download") ||
+    text.includes("network") ||
+    text.includes("internet") ||
+    text.includes("offline") ||
+    text.includes("recognizer busy")
+  );
+}
+
+function showManualInputFallback() {
+  Alert.alert(
+    "App is offline",
+    "Voice needs internet or a downloaded speech language pack. Please use manual input until internet is available.",
+  );
+}
+
 /**
  * Hold-to-talk speech recognition.
  * Requires a development / EAS build with the expo-speech-recognition native module.
@@ -118,9 +138,13 @@ export function useVoiceRecorder(onFinalTranscript: (text: string) => void) {
         );
         return;
       }
+      if (isOfflineOrLanguagePackError(event.message, event.error)) {
+        showManualInputFallback();
+        return;
+      }
       Alert.alert(
         "Voice unavailable",
-        event.message || "Speech recognition failed. Try typing instead.",
+        "Please use manual input for now. Voice could not start on this device.",
       );
     };
 
@@ -149,7 +173,7 @@ export function useVoiceRecorder(onFinalTranscript: (text: string) => void) {
       if (!mod.isRecognitionAvailable()) {
         Alert.alert(
           "Voice unavailable",
-          "Speech recognition is not available on this device. Type your expense instead.",
+          "Speech recognition is not available on this device. Please use manual input instead.",
         );
         return;
       }
@@ -176,7 +200,11 @@ export function useVoiceRecorder(onFinalTranscript: (text: string) => void) {
       sendOnEndRef.current = false;
       const message =
         err instanceof Error ? err.message : "Could not start speech recognition.";
-      Alert.alert("Voice unavailable", message);
+      if (isOfflineOrLanguagePackError(message)) {
+        showManualInputFallback();
+      } else {
+        Alert.alert("Voice unavailable", "Please use manual input for now. Voice could not start on this device.");
+      }
     }
   }, []);
 

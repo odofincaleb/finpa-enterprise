@@ -1,9 +1,11 @@
 import React, { useMemo, useState } from "react";
 import {
   ActivityIndicator,
+  Keyboard,
   KeyboardAvoidingView,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   TextInput,
@@ -47,16 +49,24 @@ export function AuthScreen() {
     <LinearGradient colors={colors.gradient} style={styles.root}>
       <StatusBar style={colors.statusBar} />
       <KeyboardAvoidingView
-        behavior={Platform.OS === "ios" ? "padding" : undefined}
+        behavior={Platform.OS === "ios" ? "padding" : "height"}
+        keyboardVerticalOffset={Platform.OS === "ios" ? 24 : 0}
         style={styles.inner}
       >
-        <BrandMark size={120} style={styles.logo} />
-        <Text style={styles.tagline}>Business sales, expenses, and profit</Text>
-        <Text style={styles.lead}>
-          Record sales and expenses in seconds. See today&apos;s profit without a spreadsheet.
-        </Text>
+        <ScrollView
+          contentContainerStyle={styles.scrollContent}
+          keyboardShouldPersistTaps="handled"
+          showsVerticalScrollIndicator={false}
+        >
+          <Pressable onPress={Keyboard.dismiss}>
+            <BrandMark size={120} style={styles.logo} />
+            <Text style={styles.tagline}>Business sales, expenses, and profit</Text>
+            <Text style={styles.lead}>
+              Record sales and expenses in seconds. See today&apos;s profit without a spreadsheet.
+            </Text>
+          </Pressable>
 
-        <View style={styles.form}>
+          <View style={styles.form}>
           <TextInput
             style={styles.input}
             autoCapitalize="none"
@@ -109,13 +119,14 @@ export function AuthScreen() {
                 : "Already have an account? Sign in"}
             </Text>
           </Pressable>
-        </View>
+          </View>
 
-        {showDevUi && isDevAuth ? (
-          <Text style={styles.dev}>
-            Dev auth (no Supabase). API: {getApiUrl()}
-          </Text>
-        ) : null}
+          {showDevUi && isDevAuth ? (
+            <Text style={styles.dev}>
+              Dev auth (no Supabase). API: {getApiUrl()}
+            </Text>
+          ) : null}
+        </ScrollView>
       </KeyboardAvoidingView>
     </LinearGradient>
   );
@@ -126,8 +137,12 @@ function createStyles(c: ThemeColors) {
     root: { flex: 1 },
     inner: {
       flex: 1,
-      justifyContent: "center",
       paddingHorizontal: 28,
+    },
+    scrollContent: {
+      flexGrow: 1,
+      justifyContent: "center",
+      paddingVertical: 40,
     },
     logo: {
       alignSelf: "flex-start",

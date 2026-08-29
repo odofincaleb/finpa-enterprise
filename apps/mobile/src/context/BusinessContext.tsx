@@ -16,6 +16,9 @@ import {
   createDebtorApi,
   createExpenseApi,
   createSaleApi,
+  deleteDebtorApi,
+  deleteExpenseApi,
+  deleteSaleApi,
   fetchBusinessProfile,
   fetchDashboard,
   fetchDebtors,
@@ -23,6 +26,9 @@ import {
   fetchExpenses,
   fetchSales,
   markDebtorPaidApi,
+  updateDebtorApi,
+  updateExpenseApi,
+  updateSaleApi,
   type ExpenseWrite,
   type SaleWrite,
 } from "../lib/api";
@@ -81,6 +87,20 @@ type BusinessContextValue = {
   refresh: () => Promise<void>;
   addSale: (input: SaleWrite) => Promise<Sale | null>;
   addExpense: (input: ExpenseWrite) => Promise<Expense | null>;
+  updateSale: (id: string, input: Partial<SaleWrite>) => Promise<Sale | null>;
+  updateExpense: (id: string, input: Partial<ExpenseWrite>) => Promise<Expense | null>;
+  deleteSale: (id: string) => Promise<void>;
+  deleteExpense: (id: string) => Promise<void>;
+  updateDebtor: (id: string, input: {
+    customer_name?: string;
+    phone?: string | null;
+    total_amount?: number;
+    amount_paid?: number;
+    due_date?: string | null;
+    notes?: string | null;
+    status?: "open" | "paid" | "partial";
+  }) => Promise<Debtor | null>;
+  deleteDebtor: (id: string) => Promise<void>;
   addDebtor: (input: {
     customer_name: string;
     phone?: string;
@@ -98,7 +118,7 @@ type BusinessContextValue = {
 const BusinessContext = createContext<BusinessContextValue | null>(null);
 
 export function BusinessProvider({ children }: { children: React.ReactNode }) {
-  const { token, profile } = useAuth();
+  const { token, profile, staffContext } = useAuth();
   const [loading, setLoading] = useState(true);
   const [business, setBusiness] = useState<BusinessProfile | null>(null);
   const [dashboard, setDashboard] = useState<DashboardSummary>(emptyDash);
@@ -130,6 +150,9 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         setBusiness(existing.profile);
         return existing.profile;
       }
+      // Staff users should not create their own business;
+      // they work on the owner's business via staff context
+      if (staffContext?.membership) return null;
       const created = await createBusinessProfileApi(token, {
         business_name: name?.trim() || profile?.email?.split("@")[0] || "My Business",
         currency: profile?.preferred_currency || "NGN",
@@ -137,7 +160,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       setBusiness(created.profile);
       return created.profile;
     },
-    [token, profile?.email, profile?.preferred_currency],
+    [token, profile?.email, profile?.preferred_currency, staffContext],
   );
 
   const refresh = useCallback(async () => {
@@ -334,9 +357,11 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
     }) => {
       if (!token) return null;
       try {
-        const { debtor } = await createDebtorApi(token, input);
+        const { debtor, sale } = await createDebtorApi(token, input);
         setDebtors((prev) => [debtor, ...prev]);
+        if (sale) setSales((prev) => [sale, ...prev]);
         setDashboard((d) => ({ ...d, openDebtors: d.openDebtors + (debtor.status === "paid" ? 0 : 1) }));
+        if (sale) bumpRecent("sale", sale.amount, sale.item_or_service || "Credit sale", sale.payment_method, sale.id);
         void refresh();
         return debtor;
       } catch {
@@ -365,7 +390,7 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
         return local;
       }
     },
-    [token, refresh, persistPending, business?.id, profile?.id],
+    [token, refresh, persistPending, business?.id, profile?.id, bumpRecent],
   );
 
   const recordDebtorPayment = useCallback(
@@ -373,6 +398,77 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       if (!token) return;
       const { debtor } = await addDebtorPaymentApi(token, id, amount, note);
       setDebtors((prev) => prev.map((d) => (d.id === id ? debtor : d)));
+      await refresh();
+    },
+    [token, refresh],
+  );
+
+  const updateSale = useCallback(
+    async (id: string, input: Partial<SaleWrite>) => {
+      if (!token || id.startsWith("local-")) return null;
+      const { sale } = await updateSaleApi(token, id, input);
+      setSales((prev) => prev.map((s) => (s.id === id ? sale : s)));
+      await refresh();
+      return sale;
+    },
+    [token, refresh],
+  );
+
+  const updateExpense = useCallback(
+    async (id: string, input: Partial<ExpenseWrite>) => {
+      if (!token || id.startsWith("local-")) return null;
+      const { expense } = await updateExpenseApi(token, id, input);
+      setExpenses((prev) => prev.map((e) => (e.id === id ? expense : e)));
+      await refresh();
+      return expense;
+    },
+    [token, refresh],
+  );
+
+  const deleteSale = useCallback(
+    async (id: string) => {
+      if (!token || id.startsWith("local-")) return;
+      await deleteSaleApi(token, id);
+      setSales((prev) => prev.filter((sale) => sale.id !== id));
+      await refresh();
+    },
+    [token, refresh],
+  );
+
+  const deleteExpense = useCallback(
+    async (id: string) => {
+      if (!token || id.startsWith("local-")) return;
+      await deleteExpenseApi(token, id);
+      setExpenses((prev) => prev.filter((expense) => expense.id !== id));
+      await refresh();
+    },
+    [token, refresh],
+  );
+
+  const updateDebtor = useCallback(
+    async (id: string, input: {
+      customer_name?: string;
+      phone?: string | null;
+      total_amount?: number;
+      amount_paid?: number;
+      due_date?: string | null;
+      notes?: string | null;
+      status?: "open" | "paid" | "partial";
+    }) => {
+      if (!token || id.startsWith("local-")) return null;
+      const { debtor } = await updateDebtorApi(token, id, input);
+      setDebtors((prev) => prev.map((d) => (d.id === id ? debtor : d)));
+      await refresh();
+      return debtor;
+    },
+    [token, refresh],
+  );
+
+  const deleteDebtor = useCallback(
+    async (id: string) => {
+      if (!token || id.startsWith("local-")) return;
+      await deleteDebtorApi(token, id);
+      setDebtors((prev) => prev.filter((debtor) => debtor.id !== id));
       await refresh();
     },
     [token, refresh],
@@ -447,6 +543,12 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       refresh,
       addSale,
       addExpense,
+      updateSale,
+      updateExpense,
+      deleteSale,
+      deleteExpense,
+      updateDebtor,
+      deleteDebtor,
       addDebtor,
       recordDebtorPayment,
       markDebtorPaid,
@@ -468,6 +570,12 @@ export function BusinessProvider({ children }: { children: React.ReactNode }) {
       refresh,
       addSale,
       addExpense,
+      updateSale,
+      updateExpense,
+      deleteSale,
+      deleteExpense,
+      updateDebtor,
+      deleteDebtor,
       addDebtor,
       recordDebtorPayment,
       markDebtorPaid,

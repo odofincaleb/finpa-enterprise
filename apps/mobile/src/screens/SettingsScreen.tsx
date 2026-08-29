@@ -17,6 +17,7 @@ import { useAuth } from "../context/AuthContext";
 import { useTheme } from "../context/ThemeContext";
 import { updateCurrency } from "../lib/api";
 import { currencyLabel } from "../lib/currency";
+import { canViewReports, isOwnerRole, roleLabel } from "../lib/permissions";
 import { CURRENCIES, type CurrencyCode } from "../types";
 import type { ThemeColors } from "../theme/colors";
 import type { RootStackParamList } from "../navigation/types";
@@ -34,8 +35,11 @@ export function SettingsScreen() {
     signOut,
     isDevAuth,
     isSuperAdmin,
+    staffContext,
   } = useAuth();
   const [busy, setBusy] = useState<string | null>(null);
+  const ownerAccess = isOwnerRole(staffContext);
+  const reportsAllowed = canViewReports(staffContext);
 
   const select = async (code: CurrencyCode) => {
     if (!token || !profile || code === profile.preferred_currency) return;
@@ -66,16 +70,19 @@ export function SettingsScreen() {
         </Pressable>
         <Text style={styles.title}>Settings</Text>
         <Text style={styles.email}>{profile?.email}</Text>
+        <Text style={styles.email}>Access: {roleLabel(staffContext)}</Text>
 
         <Text style={styles.section}>Pages</Text>
         <View style={styles.list}>
-          <Pressable
-            style={styles.row}
-            onPress={() => navigation.navigate("Reports")}
-          >
-            <Text style={styles.rowText}>📊 Reports &amp; CSV export</Text>
-            <Text style={styles.check}>Open</Text>
-          </Pressable>
+          {reportsAllowed ? (
+            <Pressable
+              style={styles.row}
+              onPress={() => navigation.navigate("Reports")}
+            >
+              <Text style={styles.rowText}>📊 Reports & CSV export</Text>
+              <Text style={styles.check}>Open</Text>
+            </Pressable>
+          ) : null}
           <Pressable
             style={styles.row}
             onPress={() => navigation.navigate("Summary")}
@@ -99,13 +106,31 @@ export function SettingsScreen() {
           </Pressable>
           <Pressable
             style={styles.row}
+            onPress={() => navigation.navigate("Budget")}
+          >
+            <Text style={styles.rowText}>Budget</Text>
+            <Text style={styles.check}>Open</Text>
+          </Pressable>
+          <Pressable
+            style={styles.row}
             onPress={() => navigation.navigate("Ledger")}
           >
             <Text style={styles.rowText}>Full ledger</Text>
             <Text style={styles.check}>Open</Text>
           </Pressable>
+          <Pressable
+            style={styles.row}
+            onPress={() => navigation.navigate("Staff")}
+          >
+            <Text style={styles.rowText}>
+              {ownerAccess ? "User & Staff access" : "User & Staff access (staff view)"}
+            </Text>
+            <Text style={styles.check}>Open</Text>
+          </Pressable>
         </View>
 
+        {ownerAccess ? (
+          <>
         <Text style={styles.section}>🔐 Subscription</Text>
         <View style={styles.subCard}>
           <Text style={styles.body}>
@@ -132,6 +157,10 @@ export function SettingsScreen() {
             </Pressable>
           </View>
         </View>
+          </>
+        ) : (
+          <Text style={styles.email}>Subscription and payment settings are owner-only.</Text>
+        )}
 
         {isSuperAdmin ? (
           <>
