@@ -5,7 +5,7 @@ import { StatusBar } from "expo-status-bar";
 import { useNavigation } from "@react-navigation/native";
 import { ArrowLeft } from "lucide-react-native";
 import { useTheme } from "../context/ThemeContext";
-import type { ThemeColors } from "../theme/colors";
+import { APP_TIER, type ThemeColors } from "../theme/colors";
 
 type TipBlock = {
   title: string;
@@ -13,7 +13,8 @@ type TipBlock = {
   note?: string;
 };
 
-const TIPS: TipBlock[] = [
+// Shared phrases every tier understands.
+const CORE_TIPS: TipBlock[] = [
   {
     title: "Record a sale",
     examples: [
@@ -39,10 +40,67 @@ const TIPS: TipBlock[] = [
   },
 ];
 
+// Enterprise-only phrases (inventory, branches, purchase orders, invoices, portal).
+const ENTERPRISE_TIPS: TipBlock[] = [
+  {
+    title: "Inventory — receive stock",
+    examples: [
+      "Received 50 exercise books",
+      "Bought 20 cartons of oil",
+      "Restock 100 notebooks",
+    ],
+    note: "New items are added automatically. Sales reduce stock automatically.",
+  },
+  {
+    title: "Inventory — check stock",
+    examples: [
+      "How many exercise books left?",
+      "What's my stock for rice?",
+      "What's low on stock?",
+    ],
+    note: "Low-stock alerts tell you what to reorder and how many.",
+  },
+  {
+    title: "Purchase orders",
+    examples: [
+      "Order 50 bags of rice from Dangote",
+      "Order 20 cartons of oil from Zenith",
+    ],
+    note: "Creates a supplier (if new) and a purchase order. When the goods arrive, mark the PO line as received in the portal — stock updates automatically.",
+  },
+  {
+    title: "Branches",
+    examples: [
+      "Add a branch (e.g. Lekki, Ikeja) in the Branches screen.",
+      "Transfer stock between branches — Main 100 → Lekki 30.",
+    ],
+    note: "Sales and expenses can be recorded per branch; the owner still sees one consolidated view.",
+  },
+  {
+    title: "Invoices",
+    examples: [
+      "Create an invoice from any sale record in the web portal.",
+      "Mark an invoice paid / partially paid — status rolls sent → partial → paid.",
+    ],
+    note: "Open the invoice in your browser and print or save as PDF to email your customer.",
+  },
+  {
+    title: "Web portal & reports",
+    examples: [
+      "Open https://finpa-business.fideantech.com/portal on any laptop.",
+      "Check today / week / month profit, branch comparison, and top items.",
+      "Export daily, weekly, and monthly reports as CSV.",
+    ],
+    note: "Bulk import debtors from CSV: download the template on the Debtors page, fill it in, upload.",
+  },
+];
+
 export function QuickTipsScreen() {
   const navigation = useNavigation();
   const { colors } = useTheme();
   const styles = useMemo(() => createStyles(colors), [colors]);
+  const isEnterprise = APP_TIER === "enterprise";
+  const tips = isEnterprise ? [...CORE_TIPS, ...ENTERPRISE_TIPS] : CORE_TIPS;
 
   return (
     <SafeAreaView style={styles.root} edges={["top", "bottom"]}>
@@ -55,10 +113,18 @@ export function QuickTipsScreen() {
 
         <Text style={styles.title}>Quick tips</Text>
         <Text style={styles.lead}>
-          Short phrases FINPA Business understands when you record a sale or expense.
+          {isEnterprise
+            ? "Short phrases FINPA Enterprise understands — record sales, expenses, stock, and orders by chat; manage the rest in the web portal."
+            : "Short phrases FINPA Business understands when you record a sale or expense."}
         </Text>
 
-        {TIPS.map((block) => (
+        {isEnterprise ? (
+          <View style={styles.badge}>
+            <Text style={styles.badgeText}>✨ ENTERPRISE FEATURES INCLUDED</Text>
+          </View>
+        ) : null}
+
+        {tips.map((block) => (
           <View key={block.title} style={styles.block}>
             <Text style={styles.blockTitle}>{block.title}</Text>
             {block.examples.map((ex) => (
@@ -100,7 +166,23 @@ function createStyles(c: ThemeColors) {
       fontSize: 15,
       lineHeight: 22,
       color: c.mistMuted,
-      marginBottom: 28,
+      marginBottom: 20,
+    },
+    badge: {
+      alignSelf: "flex-start",
+      backgroundColor: c.modeActive,
+      borderWidth: 1,
+      borderColor: c.warnBorder,
+      borderRadius: 999,
+      paddingVertical: 6,
+      paddingHorizontal: 14,
+      marginBottom: 24,
+    },
+    badgeText: {
+      fontFamily: "DMSans_700Bold",
+      fontSize: 11,
+      letterSpacing: 1,
+      color: c.sageBright,
     },
     block: { marginBottom: 28 },
     blockTitle: {
