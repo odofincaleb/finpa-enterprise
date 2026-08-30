@@ -23,6 +23,7 @@ export interface Profile {
   subscription_expires_at: string | null;
   activated_at: string | null;
   created_at: string;
+  tier?: "business" | "enterprise";
 }
 
 export interface BusinessProfile {

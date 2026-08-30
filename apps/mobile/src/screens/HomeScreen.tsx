@@ -138,11 +138,29 @@ export function HomeScreen() {
             <Pressable style={styles.navChip} onPress={() => navigation.navigate("Debtors")}>
               <Text style={styles.navChipText}>👥 Debtors</Text>
             </Pressable>
-            <Pressable style={styles.navChip} onPress={() => navigation.navigate("Inventory")}>
-              <Text style={styles.navChipText}>📦 Inventory</Text>
+            <Pressable
+              style={styles.navChip}
+              onPress={() =>
+                profile?.tier === "enterprise"
+                  ? navigation.navigate("Inventory")
+                  : navigation.navigate("Settings")
+              }
+            >
+              <Text style={styles.navChipText}>
+                {profile?.tier === "enterprise" ? "📦 Inventory" : "🔒 Inventory"}
+              </Text>
             </Pressable>
-            <Pressable style={styles.navChip} onPress={() => navigation.navigate("Branches")}>
-              <Text style={styles.navChipText}>🏢 Branches</Text>
+            <Pressable
+              style={styles.navChip}
+              onPress={() =>
+                profile?.tier === "enterprise"
+                  ? navigation.navigate("Branches")
+                  : navigation.navigate("Settings")
+              }
+            >
+              <Text style={styles.navChipText}>
+                {profile?.tier === "enterprise" ? "🏢 Branches" : "🔒 Branches"}
+              </Text>
             </Pressable>
             <Pressable style={styles.navChip} onPress={() => navigation.navigate("Settings")}>
               <Text style={styles.navChipText}>⚙️ Settings</Text>

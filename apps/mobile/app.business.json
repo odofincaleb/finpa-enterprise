@@ -3,7 +3,7 @@
     "name": "FINPA Business",
     "slug": "finpa-business",
     "scheme": "finpa-business",
-    "version": "1.0.11",
+    "version": "1.0.12",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
@@ -34,7 +34,7 @@
         "monochromeImage": "./assets/android-icon-monochrome.png"
       },
       "package": "com.finpa.business.mobile",
-      "versionCode": 19,
+      "versionCode": 20,
       "usesCleartextTraffic": true,
       "permissions": [
         "android.permission.RECORD_AUDIO"

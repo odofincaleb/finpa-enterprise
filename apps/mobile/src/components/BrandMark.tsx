@@ -3,7 +3,7 @@ import { Image, StyleSheet, Text, View, type ImageStyle, type StyleProp, type Vi
 import { useTheme } from "../context/ThemeContext";
 import { APP_TIER, type ThemeColors } from "../theme/colors";
 
-const logo = require("../../assets/logo.jpg");
+const logo = APP_TIER === "enterprise" ? require("../../assets-enterprise/logo.jpg") : require("../../assets/logo.jpg");
 
 type Props = {
   size?: number;
