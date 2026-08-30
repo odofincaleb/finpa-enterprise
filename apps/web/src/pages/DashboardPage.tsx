@@ -5,8 +5,10 @@ import type { Branch, DashboardSummary, InventoryLowStockItem } from "../types";
 import { fmt } from "../lib/format";
 
 export function DashboardPage() {
-  const { session } = useAuth();
+  const { session, profile } = useAuth();
   const token = session?.access_token ?? "";
+  const tier = (profile as { tier?: string } | null)?.tier ?? "business";
+  const isEnterprise = tier === "enterprise";
   const [dash, setDash] = useState<DashboardSummary | null>(null);
   const [lowStock, setLowStock] = useState<InventoryLowStockItem[]>([]);
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -36,6 +38,20 @@ export function DashboardPage() {
     <div>
       <h1 style={{ marginTop: 0, fontSize: 24, color: "#FFF7E6" }}>Dashboard</h1>
       {error ? <div style={{ color: "#E26D5C", marginBottom: 16 }}>{error}</div> : null}
+
+      {!isEnterprise ? (
+        <div style={{ background: "linear-gradient(135deg, rgba(242,193,78,0.14), rgba(35,201,135,0.10))", border: "1px solid rgba(242,193,78,0.4)", borderRadius: 14, padding: "16px 20px", marginBottom: 18, display: "flex", alignItems: "center", gap: 14, flexWrap: "wrap" }}>
+          <div style={{ flex: 1, minWidth: 220 }}>
+            <div style={{ fontWeight: 900, fontSize: 16, color: "#F2C14E" }}>⬆️ Unlock FINPA Enterprise</div>
+            <div style={{ fontSize: 13, color: "#C9BCA2", marginTop: 4 }}>
+              Inventory, branches, purchase orders, invoices, and this full portal — all in one plan.
+            </div>
+          </div>
+          <a href="#/plans" style={{ background: "#F2C14E", color: "#130F0A", textDecoration: "none", padding: "10px 18px", borderRadius: 10, fontWeight: 800, fontSize: 14 }}>
+            See plans & upgrade
+          </a>
+        </div>
+      ) : null}
 
       {dash ? (
         <>

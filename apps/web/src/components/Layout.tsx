@@ -3,18 +3,18 @@ import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../context/AuthContext";
 
 const NAV = [
-  { to: "/", label: "Dashboard", icon: "📊", end: true },
-  { to: "/sales", label: "Sales", icon: "💰" },
-  { to: "/expenses", label: "Expenses", icon: "🧾" },
-  { to: "/debtors", label: "Debtors", icon: "👥" },
-  { to: "/inventory", label: "Inventory", icon: "📦" },
-  { to: "/branches", label: "Branches", icon: "🏢" },
-  { to: "/staff", label: "Staff", icon: "🧑‍🤝‍🧑" },
-  { to: "/reports", label: "Reports", icon: "📈" },
-  { to: "/suppliers", label: "Suppliers", icon: "🏭" },
-  { to: "/purchase-orders", label: "Purchase Orders", icon: "📋" },
-  { to: "/invoices", label: "Invoices", icon: "🧾" },
-  { to: "/plans", label: "Plans & Upgrade", icon: "⬆️" },
+  { to: "/", label: "Dashboard", icon: "📊", end: true, enterprise: false },
+  { to: "/sales", label: "Sales", icon: "💰", enterprise: false },
+  { to: "/expenses", label: "Expenses", icon: "🧾", enterprise: false },
+  { to: "/debtors", label: "Debtors", icon: "👥", enterprise: false },
+  { to: "/inventory", label: "Inventory", icon: "📦", enterprise: true },
+  { to: "/branches", label: "Branches", icon: "🏢", enterprise: true },
+  { to: "/staff", label: "Staff", icon: "🧑‍🤝‍🧑", enterprise: false },
+  { to: "/reports", label: "Reports", icon: "📈", enterprise: false },
+  { to: "/suppliers", label: "Suppliers", icon: "🏭", enterprise: true },
+  { to: "/purchase-orders", label: "Purchase Orders", icon: "📋", enterprise: true },
+  { to: "/invoices", label: "Invoices", icon: "🧾", enterprise: true },
+  { to: "/plans", label: "Plans & Upgrade", icon: "⬆️", enterprise: false },
 ];
 
 export function Layout() {
@@ -23,9 +23,17 @@ export function Layout() {
   const tier = (profile as { tier?: string } | null)?.tier ?? "business";
   const isEnterprise = tier === "enterprise";
 
+  const openPlan = (item: { to: string }) => {
+    if (!isEnterprise && item.to !== "/plans") {
+      navigate("/plans");
+      return;
+    }
+    navigate(item.to);
+  };
+
   return (
     <div style={{ display: "flex", minHeight: "100vh", background: "#130F0A", color: "#FFF7E6" }}>
-      <aside style={{ width: 220, background: "#1E1710", borderRight: "1px solid rgba(242,193,78,0.16)", padding: "20px 12px", position: "sticky", top: 0, height: "100vh", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
+      <aside style={{ width: 230, background: "#1E1710", borderRight: "1px solid rgba(242,193,78,0.16)", padding: "20px 12px", position: "sticky", top: 0, height: "100vh", boxSizing: "border-box", display: "flex", flexDirection: "column" }}>
         <div style={{ padding: "4px 8px 18px", borderBottom: "1px solid rgba(242,193,78,0.16)", marginBottom: 14 }}>
           <img src="/portal/logo.jpg" alt="FINPA Enterprise" style={{ width: 44, height: 44, borderRadius: 12, display: "block", marginBottom: 8 }} />
           <div style={{ fontWeight: 900, fontSize: 18, color: "#F2C14E" }}>FINPA <span style={{ color: "#FFF7E6" }}>Enterprise</span></div>
@@ -38,28 +46,35 @@ export function Layout() {
           </div>
         </div>
         <nav style={{ display: "flex", flexDirection: "column", gap: 2, flex: 1 }}>
-          {NAV.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              end={item.end}
-              style={({ isActive }) => ({
-                display: "flex",
-                alignItems: "center",
-                gap: 10,
-                padding: "10px 12px",
-                borderRadius: 10,
-                textDecoration: "none",
-                color: isActive ? "#130F0A" : "#FFF7E6",
-                background: isActive ? "#F2C14E" : "transparent",
-                fontWeight: isActive ? 800 : 500,
-                fontSize: 14,
-              })}
-            >
-              <span>{item.icon}</span>
-              <span>{item.label}</span>
-            </NavLink>
-          ))}
+          {NAV.map((item) => {
+            const locked = item.enterprise && !isEnterprise;
+            const isActive = !locked && window.location.hash === `#${item.to === "/" ? "/" : item.to}`;
+            return (
+              <button
+                key={item.to}
+                onClick={() => openPlan(item)}
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  gap: 10,
+                  padding: "10px 12px",
+                  borderRadius: 10,
+                  border: "none",
+                  cursor: "pointer",
+                  textAlign: "left",
+                  color: locked ? "#8a7a5c" : isActive ? "#130F0A" : "#FFF7E6",
+                  background: locked ? "transparent" : isActive ? "#F2C14E" : "transparent",
+                  fontWeight: isActive ? 800 : locked ? 500 : 500,
+                  fontSize: 14,
+                  opacity: locked ? 0.75 : 1,
+                }}
+              >
+                <span>{item.icon}</span>
+                <span style={{ flex: 1 }}>{item.label}</span>
+                {locked ? <span style={{ fontSize: 11, color: "#F2C14E", fontWeight: 800 }}>🔒 Enterprise</span> : null}
+              </button>
+            );
+          })}
         </nav>
         <div style={{ borderTop: "1px solid rgba(242,193,78,0.16)", paddingTop: 14, fontSize: 12, color: "#C9BCA2" }}>
           <div style={{ marginBottom: 4, wordBreak: "break-all" }}>{profile?.email}</div>

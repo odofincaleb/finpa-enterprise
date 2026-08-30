@@ -161,6 +161,30 @@ export function SettingsScreen() {
             </Pressable>
           </View>
         </View>
+
+        {APP_TIER === "business" ? (
+          <Pressable
+            style={styles.upgradeCard}
+            onPress={() => void Linking.openURL("https://finpa-business.fideantech.com/portal/#/plans")}
+          >
+            <Text style={styles.upgradeTitle}>⬆️ Upgrade to FINPA Enterprise</Text>
+            <Text style={styles.upgradeBody}>
+              Inventory, multi-branch, purchase orders, invoices, and the web admin portal — from ₦10,000/month.
+            </Text>
+            <Text style={styles.upgradeBtn}>See plans & buy with Paystack →</Text>
+          </Pressable>
+        ) : (
+          <Pressable
+            style={styles.upgradeCard}
+            onPress={() => void Linking.openURL("https://finpa-business.fideantech.com/portal/#/plans")}
+          >
+            <Text style={styles.upgradeTitle}>📊 Web Admin Portal</Text>
+            <Text style={styles.upgradeBody}>
+              Open the full portal on any laptop: reports, invoices, purchase orders, suppliers, and CSV exports.
+            </Text>
+            <Text style={styles.upgradeBtn}>Open portal →</Text>
+          </Pressable>
+        )}
           </>
         ) : (
           <Text style={styles.email}>Subscription and payment settings are owner-only.</Text>
@@ -294,6 +318,32 @@ function createStyles(c: ThemeColors) {
       borderColor: c.line,
     },
     subBtnAltText: { color: c.mist, fontFamily: "DMSans_500Medium", fontSize: 13, textAlign: "center" },
+    upgradeCard: {
+      backgroundColor: c.modeActive,
+      borderRadius: 16,
+      padding: 16,
+      borderWidth: 1,
+      borderColor: c.warnBorder,
+      marginTop: 12,
+      gap: 6,
+    },
+    upgradeTitle: {
+      color: c.sageBright,
+      fontFamily: "DMSans_700Bold",
+      fontSize: 15,
+    },
+    upgradeBody: {
+      color: c.mistMuted,
+      fontFamily: "DMSans_400Regular",
+      fontSize: 13,
+      lineHeight: 19,
+    },
+    upgradeBtn: {
+      color: c.income,
+      fontFamily: "DMSans_700Bold",
+      fontSize: 13,
+      marginTop: 2,
+    },
     hint: {
       color: c.mistMuted,
       fontFamily: "DMSans_400Regular",

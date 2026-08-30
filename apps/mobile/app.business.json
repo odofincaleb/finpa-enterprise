@@ -1,0 +1,68 @@
+{
+  "expo": {
+    "name": "FINPA Business",
+    "slug": "finpa-business",
+    "scheme": "finpa-business",
+    "version": "1.0.11",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "backgroundColor": "#130F0A",
+    "androidNavigationBar": {
+      "backgroundColor": "#130F0A",
+      "barStyle": "light-content"
+    },
+    "newArchEnabled": false,
+    "splash": {
+      "image": "./assets/splash-icon.png",
+      "resizeMode": "contain",
+      "backgroundColor": "#130F0A"
+    },
+    "ios": {
+      "supportsTablet": true,
+      "bundleIdentifier": "com.finpa.business.mobile",
+      "infoPlist": {
+        "NSSpeechRecognitionUsageDescription": "FINPA Business uses speech recognition so you can speak sales and expenses into chat.",
+        "NSMicrophoneUsageDescription": "FINPA Business uses the microphone so you can speak sales and expenses into chat."
+      }
+    },
+    "android": {
+      "adaptiveIcon": {
+        "backgroundColor": "#F2C14E",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "package": "com.finpa.business.mobile",
+      "versionCode": 19,
+      "usesCleartextTraffic": true,
+      "permissions": [
+        "android.permission.RECORD_AUDIO"
+      ]
+    },
+    "web": {
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      "expo-font",
+      "expo-sharing",
+      "expo-system-ui",
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Allow FINPA Business to use the microphone so you can speak sales and expenses.",
+          "speechRecognitionPermission": "Allow FINPA Business to use speech recognition so you can speak sales and expenses.",
+          "androidSpeechServicePackages": [
+            "com.google.android.googlequicksearchbox"
+          ]
+        }
+      ]
+    ],
+    "extra": {
+      "eas": {
+        "projectId": "27ececca-301b-45e5-afcd-56bbaaed77f5"
+      }
+    },
+    "owner": "fiddyboss"
+  }
+}
